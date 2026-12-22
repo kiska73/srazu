@@ -1,0 +1,46 @@
+SRAZU — CRYPTO PRICE ACTION
+
+Trade smarter, faster, and clearer — charts free, no ads.
+
+Real-time market analysis at a glance, perfect for quick trades.
+
+PRICING
+- Charts: completely free. No ads, ever.
+- Telegram price alerts (Pro): 9€/month or 90€/12 months.
+  Alerts are delivered by our server, which watches prices while the app
+  is closed; the subscription covers that server cost. There is no free
+  trial of alerts.
+
+PRIVACY
+- No login, no account, no data collection, no tracking.
+- Your Telegram bot token and chat ID are stored only on your own device
+  (localStorage) and are only used to deliver your own alerts.
+- We are independent and unbiased: not affiliated with any exchange.
+
+WHY TRY IT
+- 4 timeframes together: the same pair on 4 charts at once (5m / 30m /
+  4h / 1d), on Bybit, Binance and Hyperliquid.
+- Synced line + price ruler: one click drops a line on all 4 charts; the
+  ruler measures the % move from that line.
+- Straight to the exchange: the ↗ button in every chart title opens the
+  pair directly in the exchange.
+
+MAIN FEATURES
+- Four real-time charts of the same perpetual pair at once, each with its
+  own timeframe (default 5m / 30m / 4h / 1d).
+- Exchanges: Bybit, Binance and Hyperliquid — switch anytime.
+- Pairs list sorted by volume, top gainers or top losers (24h).
+- EMA 1-4 (5, 10, 60, 223) and Bollinger Bands.
+- Synchronized analysis line: add with one click, drag it on any chart.
+  Saved automatically for your favourite pairs. Double-click to remove it.
+- Draggable gold alert line: drag it on any chart to move the alert price.
+- Quick alerts: target exact levels, with direct trade access.
+- Telegram alerts with your own bot (Settings > Telegram Alerts).
+- Desktop notifications as a fallback when the app is open.
+- Full-screen charts for precise analysis.
+- Price ruler: tap the 📏 icon in any chart title, then tap a chart to
+  measure the % move from the synchronized line to that price.
+- Dynamic color bands based on BTC movement (the whole title bar changes
+  colour).
+- Favourites with saved horizontal lines.
+- Installable as an app (PWA) on Android and PC. See README.md.
