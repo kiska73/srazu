@@ -39,6 +39,9 @@ let customIntervals = { "chart-5m": "5", "chart-30m": "30", "chart-4h": "240", "
 let customLabels = { "1": "1m", "3": "3m", "5": "5m", "15": "15m", "30": "30m", "60": "1h", "240": "4h", "D": "1d" };
 
 let currentSort = "volume";
+// Order of the pairs currently shown in the list (favourites first,
+// then the selected sort). The ‹ › arrows walk through this order.
+let pairNavOrder = [];
 let allPairsData = [];
 
 let personalTGToken = localStorage.getItem('personalTGToken') || '';
@@ -102,8 +105,11 @@ function scheduleAlertServerSync() {
         fetch(`${SERVER_URL}/set_alert`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ device_id: deviceId, exchange: currentExchange, symbol: currentSymbol, price, token: personalTGToken, chatId: personalTGChatID })
-        }).catch(() => console.log("Server offline - alert saved locally only"));
+            // FIX 2026-12-22: the server reads `alert_price` / `sync_price`.
+            // Sending only `price` made the server see price 0 and DELETE
+            // the alert. Send all three names so old and new servers work.
+            body: JSON.stringify({ device_id: deviceId, exchange: currentExchange, symbol: currentSymbol, price, alert_price: price, sync_price: activeHorizPrice ?? price, token: personalTGToken, chatId: personalTGChatID })
+        }).then(r => { if (!r.ok) console.error("set_alert rejected:", r.status); }).catch(() => console.log("Server offline - alert saved locally only"));
     }, 600);
 }
 
@@ -604,7 +610,26 @@ async function createChart(containerId) {
     attachLineDragHandlers(container);
 }
 
+// ‹ › arrows (and keyboard Left/Right): move to the previous / next pair
+// in the list as currently sorted — e.g. through all the Top Gainers one
+// by one, without reopening the menu. Wraps around at the ends.
+function goToPair(offset) {
+    if (!pairNavOrder.length) return;
+    let i = pairNavOrder.indexOf(currentSymbol);
+    if (i < 0) i = 0;
+    else i = (i + offset + pairNavOrder.length) % pairNavOrder.length;
+    loadAllCharts(pairNavOrder[i]);
+}
+
 async function loadAllCharts(symbol) {
+    // On phones in landscape the pairs list is a drawer: close it once
+    // a pair is picked, so the charts are visible again immediately.
+    const pairsEl = document.getElementById("pairs");
+    const fabEl = document.getElementById("pairs-fab");
+    if (pairsEl && pairsEl.classList.contains("open")) {
+        pairsEl.classList.remove("open");
+        if (fabEl) { fabEl.setAttribute("aria-expanded", "false"); fabEl.textContent = "☰ Coppie"; }
+    }
     currentSymbol = symbol.toUpperCase();
     alertTriggeredSymbols.delete(currentSymbol);
     activeHorizPrice = savedHorizPrices[currentSymbol] ?? null;
@@ -890,6 +915,7 @@ function populateList(sortType) {
     const favs = sorted.filter(p => favorites.includes(p.s));
     const others = sorted.filter(p => !favorites.includes(p.s));
     const final = [...favs, ...others.slice(0, 100)];
+    pairNavOrder = final.map(p => p.s);
 
     const existing = new Map();
     list.querySelectorAll('.pair-item').forEach(row => {
@@ -969,10 +995,11 @@ document.getElementById('set-local-alert').onclick = () => {
         document.getElementById('alert-setup').style.display = "none";
 
         fetch(`${SERVER_URL}/set_alert`, {
-            method: 'POST', 
+            method: 'POST',
             headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({device_id:deviceId, exchange:currentExchange, symbol:currentSymbol, price:val, token:personalTGToken, chatId:personalTGChatID})
-        }).catch(() => console.log("Server offline - alert locale salvato"));
+            // FIX 2026-12-22: see above - server reads alert_price/sync_price.
+            body: JSON.stringify({device_id:deviceId, exchange:currentExchange, symbol:currentSymbol, price:val, alert_price:val, sync_price: activeHorizPrice ?? val, token:personalTGToken, chatId:personalTGChatID})
+        }).then(r => { if (!r.ok) console.error("set_alert rejected:", r.status); }).catch(() => console.log("Server offline - alert locale salvato"));
     }
 };
 
@@ -1042,17 +1069,8 @@ async function updateLive() {
                 syncHorizLines(); // hides the gold line once triggered
                 if (Notification.permission === "granted") {
                     new Notification("Price Alert!", {
-                        body: `${currentSymbol} crossed ${alertPrice}\nCurrent price: ${last.close.toFixed(symbolPricePrecision)} (Telegram alert sent by server)`
+                        body: `${currentSymbol} crossed ${alertPrice}\nCurrent price: ${last.close.toFixed(symbolPricePrecision)}`
                     });
-                    const chartContainer = document.getElementById("chart-5m");
-                    if (chartContainer && window.html2canvas) {
-                        html2canvas(chartContainer, { backgroundColor: "#0f1117" }).then(canvas => {
-                            const link = document.createElement("a");
-                            link.href = canvas.toDataURL("image/png");
-                            link.download = `${currentSymbol}_alert_${alertPrice}.png`;
-                            link.click();
-                        }).catch(() => {});
-                    }
                 }
             }
         }
@@ -1201,6 +1219,27 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
     tryLockLandscape();
+
+    const pairsFab = document.getElementById("pairs-fab");
+    if (pairsFab) {
+        pairsFab.onclick = () => {
+            const pairs = document.getElementById("pairs");
+            const open = pairs.classList.toggle("open");
+            pairsFab.setAttribute("aria-expanded", String(open));
+            pairsFab.textContent = open ? "✕ Chiudi" : "☰ Coppie";
+        };
+    }
+
+    const pairPrev = document.getElementById("pair-prev");
+    if (pairPrev) pairPrev.onclick = () => goToPair(-1);
+    const pairNext = document.getElementById("pair-next");
+    if (pairNext) pairNext.onclick = () => goToPair(1);
+    document.addEventListener("keydown", (e) => {
+        const tag = (e.target && e.target.tagName) || "";
+        if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+        if (e.key === "ArrowLeft") goToPair(-1);
+        else if (e.key === "ArrowRight") goToPair(1);
+    });
 
     const pairsToggle = document.getElementById("pairs-toggle");
     if (pairsToggle) {
