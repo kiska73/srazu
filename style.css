@@ -11,6 +11,46 @@ html, body {
     overflow: hidden;
 }
 
+body {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* { box-sizing: border-box; }
+
+button, select, input { font-family: inherit; }
+button { min-height: 40px; cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible {
+    outline: 2px solid #00ff85;
+    outline-offset: 2px;
+}
+
+/* ---------- Rotate hint (portrait phones only) ---------- */
+#rotate-hint {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background: #1c2338;
+    border-bottom: 1px solid #2a3150;
+    color: #e8ebf2;
+    font-size: 14px;
+    line-height: 1.4;
+}
+.rotate-hint-icon { font-size: 20px; flex-shrink: 0; }
+.rotate-hint-text { flex: 1; min-width: 0; }
+#rotate-dismiss {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    background: transparent;
+    border: none;
+    color: #c9cdd8;
+    font-size: 16px;
+    border-radius: 6px;
+}
+
 /* ====================== APP LAYOUT ====================== */
 
 #app {
@@ -26,15 +66,20 @@ html, body {
     grid-template-rows: 1fr 1fr;
     height: 100%;
     min-height: 0;
-    gap: 2px;
-    background: #222;
+    gap: 8px;
+    padding: 8px;
+    background: #0f1117;
 }
 
 .chart-wrapper {
     display: flex;
     flex-direction: column;
     background: #0f1117;
+    border: 1px solid #262b3a;
+    border-radius: 8px;
+    overflow: hidden;
     min-height: 0;
+    min-width: 0;
 }
 
 /* ====================== TITLES ====================== */
@@ -42,34 +87,78 @@ html, body {
 .chart-title,
 .fullscreen-title {
     position: relative;
-    padding: 4px 40px 4px 8px;
-    background: #161a25;
+    padding: 4px 8px;
+    background: #181c2a;
+    color: #f2f4f8;
     font-weight: bold;
     text-align: center;
-    border-bottom: 1px solid #222;
+    border-bottom: 1px solid #2a3150;
     flex-shrink: 0;
-    height: 24px;
+    min-height: 44px;
     display: flex;
     align-items: center;
-    justify-content: center;
-    font-size: 13px;
+    gap: 6px;
+    font-size: 14px;
     white-space: nowrap;
     overflow: hidden;
+    /* Whole-band BTC colour change fades smoothly instead of snapping. */
+    transition: background-color 0.6s ease;
+}
+
+.title-bell, .title-ruler, .title-trade, .title-fullscreen {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    background: rgba(34, 34, 34, 0.7);
+    border-radius: 6px;
+    color: #fff;
+}
+
+.title-ruler { opacity: 0.55; }
+.title-ruler.active {
+    opacity: 1;
+    background: #00ff85 !important;
+    color: #000 !important;
+}
+.title-trade { color: #00ff85; }
+
+.title-pct {
+    flex-shrink: 0;
+    font-size: 14px;
+    font-weight: bold;
+    color: #00ff85;
 }
 
 .title-text {
     flex: 1;
+    min-width: 0;
     text-align: center;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: bold;
-    margin: 0 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .fullscreen-title {
-    height: 40px;
-    padding: 8px 50px 8px 8px;
-    font-size: 16px;
+    min-height: 56px;
+    padding: 6px 10px;
+    font-size: 18px;
 }
+.fullscreen-title .title-text { font-size: 18px; }
+
+/* Whole-band colour: the ENTIRE title bar changes background with BTC
+   movement. The symbol text itself is never recoloured — it stays white. */
+.chart-title.green, .fullscreen-title.green { background: #004d26 !important; }
+.chart-title.red, .fullscreen-title.red { background: #4d0000 !important; }
+.chart-title.neutral, .fullscreen-title.neutral { background: #181c2a !important; }
 
 .chart-container {
     flex: 1;
@@ -92,13 +181,24 @@ html, body {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 8px;
-    background: #161a25;
+    padding: 6px 8px;
+    background: #181c2a;
     font-weight: bold;
-    border-bottom: 1px solid #222;
+    border-bottom: 1px solid #2a3150;
     flex-shrink: 0;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px;
+}
+
+#pairs-toggle {
+    display: none;
+    background: #2a3150;
+    border: 1px solid #3a4266;
+    color: white;
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-weight: bold;
+    min-height: 36px;
 }
 
 #exchange-select,
@@ -127,6 +227,28 @@ html, body {
 }
 
 /* ====================== PAIRS LIST ====================== */
+
+.pair-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1.35;
+    border-bottom: 1px solid #161a25;
+    border-left: 3px solid transparent;
+}
+.pair-item:hover { background: #1f2433; }
+.pair-item.active { background: #2a3150; font-weight: bold; border-left-color: #00ff85; }
+
+.star-icon {
+    cursor: pointer;
+    font-size: 17px;
+    color: inherit;
+}
+.star-icon.active { color: #FFD700; }
 
 #pairs-list {
     flex: 1;
@@ -200,20 +322,85 @@ html, body {
 
 .modal-content {
     background: #161a25;
-    padding: 24px;
-    width: 340px;
-    max-width: 90vw;
-    max-height: 90vh;
+    padding: 20px;
+    width: 420px;
+    max-width: 100%;
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
     overflow-y: auto;
-    border-radius: 8px;
+    border-radius: 12px;
     border: 1px solid #222;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+
+.modal-content h3 { margin: 0 0 8px; }
+
+.modal-note {
+    color: #c9cdd8;
+    font-size: 14px;
+    margin: 8px 0;
+}
+.modal-note code {
+    background: #1f2433;
+    padding: 1px 6px;
+    border-radius: 4px;
+}
+
+.pro-badge {
+    background: #FFD700;
+    color: #000;
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    vertical-align: middle;
+}
+
+.tg-test-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+.tg-status { color: #c9cdd8; font-size: 14px; }
+
+.alert-note {
+    color: #c9cdd8;
+    font-size: 13px;
+    margin: 8px 0;
+}
+
+#toggle-ema.active, #toggle-bb.active {
+    background: #00ff85 !important;
+    color: black !important;
+}
+
+#apply-settings {
+    position: sticky;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    margin-top: 20px;
+    padding: 12px;
+    background: #2a3150;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 16px;
+    font-weight: bold;
 }
 
 .close {
     float: right;
     font-size: 28px;
+    line-height: 1;
     cursor: pointer;
     color: #aaa;
+    background: none;
+    border: none;
+    padding: 4px 8px;
+    min-width: 44px;
+    min-height: 44px;
 }
 
 .close:hover {
@@ -265,8 +452,23 @@ html, body {
     border: 1px solid #222;
     z-index: 10000;
     width: 320px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
     color: white;
     display: none;
+}
+
+#open-in-exchange {
+    background: #229ED9 !important;
+    color: white !important;
+    font-weight: bold;
+}
+#set-local-alert {
+    background: #00ff85 !important;
+    color: black !important;
+    font-weight: bold;
 }
 
 /* ====================== FULLSCREEN ====================== */
@@ -293,6 +495,88 @@ html, body {
         font-size: 11px;
         grid-template-columns: auto 65px 50px;
     }
+}
+
+/* ---------- Phone landscape: 2x2 grid + slim sidebar, like desktop ---------- */
+@media (max-width: 920px) and (orientation: landscape) {
+    body { overflow: hidden; }
+
+    #app {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 200px;
+        height: 100vh;
+        height: 100dvh;
+    }
+
+    #charts {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr 1fr;
+        gap: 8px;
+        padding: 8px;
+        height: 100%;
+    }
+
+    #pairs {
+        border-left: 1px solid #222;
+        border-top: none;
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+    }
+
+    #pairs-list { max-height: none; }
+    #pairs-toggle { display: none; }
+}
+
+/* ---------- Phone portrait: charts stacked, pairs below, 44px targets ---------- */
+@media (max-width: 700px) and (orientation: portrait) {
+    body { overflow: auto; }
+
+    #app {
+        display: flex;
+        flex-direction: column;
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+    }
+
+    #charts {
+        grid-template-columns: 1fr;
+        grid-template-rows: repeat(4, 280px);
+        gap: 10px;
+        padding: 10px;
+        height: auto;
+        flex-shrink: 0;
+    }
+
+    #pairs {
+        border-left: none;
+        border-top: 1px solid #222;
+        height: auto;
+        min-height: 320px;
+    }
+
+    #pairs-list { max-height: 480px; }
+
+    #pairs-toggle { display: inline-block; }
+    #pairs.collapsed #pairs-list { display: none; }
+
+    #exchange-select, #sort-select, #settings-btn, #pairs-toggle { min-height: 44px; }
+
+    .modal { padding: 0; align-items: flex-end; }
+    .modal-content {
+        width: 100%;
+        max-height: 92vh;
+        max-height: 92dvh;
+        border-radius: 16px 16px 0 0;
+    }
+
+    #alert-setup { left: 16px !important; right: 16px; top: 16px !important; width: auto !important; }
+}
+
+/* Show the rotate hint only on phones held in portrait (touch devices). */
+@media (max-width: 700px) and (orientation: portrait) and (pointer: coarse) {
+    #rotate-hint { display: flex; }
 }
 
 @media (max-width: 768px) {
