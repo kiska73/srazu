@@ -1,99 +1,45 @@
-// ====================== SRAZU SERVICE WORKER v3 (MARZO 2026) ======================
-
-const CACHE_NAME = 'srazu-v8';   // cambio versione per forzare update
-
-const CORE_ASSETS = [
-  '/',
-  '/index.html',
-  '/style.css',
-  '/app.js',
-  '/site.webmanifest',
-  '/apple-touch-icon.png',
-  '/favicon-16x16.png',
-  '/favicon-32x32.png',
-  '/android-chrome-192x192.png',
-  '/android-chrome-512x512.png',
-  '/favicon.ico'
+/* SRAZU service worker — offline app shell only.
+   Caches the local files (HTML/CSS/JS/manifest/icons) so the app shell loads
+   offline. Exchange data is always fetched live and is never cached. */
+const CACHE = 'srazu-shell-v2';
+const SHELL = [
+  './',
+  'index.html',
+  'style.css',
+  'app.js',
+  'site.webmanifest',
+  'android-chrome-192x192.png',
+  'android-chrome-512x512.png',
+  'apple-touch-icon.png',
+  'favicon-16x16.png',
+  'favicon-32x32.png'
 ];
 
-
-// ====================== INSTALL ======================
-
-self.addEventListener('install', event => {
-
+self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => {
-      console.log('✅ SRAZU SW: Cache creata');
-      return cache.addAll(CORE_ASSETS);
-    })
+    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
   );
-
-  self.skipWaiting();
-
 });
 
-
-// ====================== ACTIVATE ======================
-
-self.addEventListener('activate', event => {
-
+self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then(keys => {
-      return Promise.all(
-        keys
-          .filter(key => key !== CACHE_NAME)
-          .map(key => caches.delete(key))
-      );
-    })
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-
-  self.clients.claim();
-
 });
 
-
-// ====================== FETCH ======================
-
-self.addEventListener('fetch', event => {
-
-  const request = event.request;
-
-  // ⚠️ Ignora richieste non http/https (chrome-extension ecc)
-  if (!request.url.startsWith('http')) {
-    return;
-  }
-
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  // Only handle same-origin GET requests for the app shell.
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
   event.respondWith(
-
-    fetch(request)
-      .then(networkResponse => {
-
-        if (!networkResponse || networkResponse.status !== 200) {
-          return networkResponse;
-        }
-
-        const responseClone = networkResponse.clone();
-
-        caches.open(CACHE_NAME).then(cache => {
-          cache.put(request, responseClone);
-        });
-
-        return networkResponse;
-
+    fetch(event.request)
+      .then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+        return res;
       })
-
-      .catch(() => {
-
-        return caches.match(request).then(cached => {
-
-          if (cached) return cached;
-
-          return caches.match('/index.html');
-
-        });
-
-      })
-
+      .catch(() => caches.match(event.request))
   );
-
 });
