@@ -42,8 +42,8 @@ SDK. Your Telegram bot token and chat ID are stored only on your own device
 | `apple-touch-icon.png`, `favicon-16x16.png`, `favicon-32x32.png` | iOS / browser icons |
 | `APP_INFORMATION.txt` | Short in-app description, pricing and privacy |
 
-The app loads Lightweight Charts v4.1.3 from a CDN, so it
-needs internet for the library and for live exchange data. Alert triggers no longer download a chart screenshot.
+The app loads Lightweight Charts v4.1.3 and html2canvas from CDNs, so it
+needs internet for the libraries and for live exchange data.
 
 ## Run locally
 
