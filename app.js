@@ -49,6 +49,123 @@ const SERVER_URL = "https://srazu-bot.onrender.com";
 let deviceId = localStorage.getItem('deviceId') || crypto.randomUUID();
 localStorage.setItem('deviceId', deviceId);
 
+// Alerts already fired while the app is open (so they don't repeat every 2s).
+let alertTriggeredSymbols = new Set();
+
+// --- Hyperliquid helpers ---
+// Hyperliquid uses bare coin names (BTC, ETH, SOL) while Bybit/Binance use
+// BTCUSDT-style symbols. The app keeps the BTCUSDT form internally so
+// favourites, saved lines and alerts work across exchanges, and converts
+// only at the API boundary.
+const HL_INTERVAL_MAP = { "1": "1m", "3": "3m", "5": "5m", "15": "15m", "30": "30m", "60": "1h", "240": "4h", "D": "1d" };
+const HL_INTERVAL_MS = { "1": 60000, "3": 180000, "5": 300000, "15": 900000, "30": 1800000, "60": 3600000, "240": 14400000, "D": 86400000 };
+
+function hlCoin(symbol) {
+    return symbol.replace(/USDT$/, '');
+}
+
+function exchangeTradeLink(symbol) {
+    if (currentExchange === 'bybit') return 'https://www.bybit.com/trade/usdt/' + symbol;
+    if (currentExchange === 'binance') return 'https://www.binance.com/en/futures/' + symbol;
+    if (currentExchange === 'hyperliquid') return 'https://app.hyperliquid.xyz/trade/' + hlCoin(symbol);
+    return '#';
+}
+
+async function fetchHyperliquidKlines(symbol, interval, limit) {
+    const hlInterval = HL_INTERVAL_MAP[interval] || '5m';
+    const ms = HL_INTERVAL_MS[interval] || 300000;
+    const endTime = Date.now();
+    const startTime = endTime - ms * (limit + 2);
+    const res = await fetch('https://api.hyperliquid.xyz/info', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'candleSnapshot', req: { coin: hlCoin(symbol), interval: hlInterval, startTime, endTime } })
+    });
+    if (!res.ok) { console.error('Hyperliquid HTTP error:', res.status); return []; }
+    const data = await res.json();
+    if (!Array.isArray(data)) return [];
+    return data
+        .map(c => ({ time: Number(c.t) / 1000, open: Number(c.o), high: Number(c.h), low: Number(c.l), close: Number(c.c) }))
+        .filter(k => Number.isFinite(k.time) && Number.isFinite(k.close))
+        .sort((x, y) => x.time - y.time)
+        .slice(-limit);
+}
+
+// Re-send the current alert price to the alert server (debounced, so dragging
+// the gold alert line doesn't spam the server with one request per pixel).
+let serverAlertSyncTimer = null;
+function scheduleAlertServerSync() {
+    if (serverAlertSyncTimer) clearTimeout(serverAlertSyncTimer);
+    serverAlertSyncTimer = setTimeout(() => {
+        const price = alertPrices[currentSymbol];
+        if (price == null) return;
+        fetch(`${SERVER_URL}/set_alert`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ device_id: deviceId, exchange: currentExchange, symbol: currentSymbol, price, token: personalTGToken, chatId: personalTGChatID })
+        }).catch(() => console.log("Server offline - alert saved locally only"));
+    }, 600);
+}
+
+// Direct Telegram test message (browser -> api.telegram.org, using the user's
+// own bot). Used ONLY by the "Send test message" button in Settings: real
+// alerts are delivered by the Render server, not from the browser, so this
+// can never double-send an alert.
+async function sendTelegramTestMessage() {
+    if (!personalTGToken || !personalTGChatID) return { ok: false, error: 'Add your Bot Token and Chat ID first.' };
+    const res = await fetch('https://api.telegram.org/bot' + encodeURIComponent(personalTGToken) + '/sendMessage', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: personalTGChatID, text: 'SRAZU test alert: your Telegram bot is connected. Price alerts for ' + currentSymbol + ' will arrive here.' })
+    });
+    if (!res.ok) {
+        let detail = 'Telegram HTTP ' + res.status;
+        try { const err = await res.json(); if (err && err.description) detail = err.description; } catch (e) {}
+        return { ok: false, error: detail };
+    }
+    return { ok: true };
+}
+
+// --- Whole title-band BTC colour (shared state) ---
+// Applied to the WHOLE .chart-title bar (its background) on all 4 charts and
+// on the fullscreen title, never to the symbol text alone. One shared state
+// so a recreated chart keeps the colour instead of flashing back to neutral.
+let btcColorClass = "neutral";
+function applyBtcBandColor(colorClass) {
+    btcColorClass = colorClass;
+    document.querySelectorAll('.chart-title').forEach(t => {
+        t.classList.remove('green', 'red', 'neutral');
+        t.classList.add(colorClass);
+    });
+    const fsTitle = document.getElementById("fullscreen-title");
+    if (fsTitle) {
+        fsTitle.classList.remove('green', 'red', 'neutral');
+        fsTitle.classList.add(colorClass);
+    }
+}
+
+// --- Landscape lock (installed PWA / fullscreen only) ---
+// A normal web page in the browser cannot force the phone to rotate — only
+// an installed PWA (manifest "orientation": "landscape") or a fullscreen page
+// may lock orientation, and the browser may still refuse. Every call is
+// guarded: if it fails, the app simply keeps working as-is.
+function tryLockLandscape() {
+    try {
+        if (!window.screen || !window.screen.orientation || !window.screen.orientation.lock) return;
+        const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+        if (!standalone && !document.fullscreenElement) return;
+        const p = window.screen.orientation.lock('landscape');
+        if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* orientation lock not supported — ignore */ }
+}
+function unlockOrientation() {
+    try {
+        if (window.screen && window.screen.orientation && window.screen.orientation.unlock) {
+            window.screen.orientation.unlock();
+        }
+    } catch (e) { /* ignore */ }
+}
+
 const EMA_COLORS = ["#FFD700", "#FF9800", "#40C4FF", "#E040FB"];
 const BB_COLORS = { middle: "#FFFF00", upper: "#888888", lower: "#888888" };
 const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -123,14 +240,20 @@ function resetAllSeries(containerId) {
 }
 
 // ==================== LINES & RULER ====================
-function syncHorizLines() {
+// skipKey: the chart whose white line is being dragged right now. That line
+// is moved by the chart library itself — recreating it mid-drag would kill
+// the drag gesture. Every OTHER chart's line is recreated at the new price,
+// so the line follows live on all charts while you drag it on one.
+function syncHorizLines(skipKey = null) {
+    const horizInput = document.getElementById("horiz-price");
+    if (horizInput) horizInput.value = activeHorizPrice !== null ? activeHorizPrice.toFixed(symbolPricePrecision) : "";
     Object.keys(candleSeries).forEach(k => {
-        updatePriceLineOnSeries(candleSeries[k], k);
+        if (k !== skipKey) updatePriceLineOnSeries(candleSeries[k], k);
         updateAlertLineOnSeries(candleSeries[k], k);
         if (rulerMode && rulerPrice !== null) updateRulerLineOnSeries(candleSeries[k], k);
     });
     if (fullscreenActive && fullscreenChart) {
-        updatePriceLineOnSeries(fullscreenChart.series, "fullscreen");
+        if (skipKey !== "fullscreen") updatePriceLineOnSeries(fullscreenChart.series, "fullscreen");
         updateAlertLineOnSeries(fullscreenChart.series, "fullscreen");
         if (rulerMode && rulerPrice !== null) updateRulerLineOnSeries(fullscreenChart.series, "fullscreen");
     }
@@ -170,9 +293,12 @@ function updatePriceLineOnSeries(series, key) {
     if (activeHorizPrice == null) return;
     const line = series.createPriceLine({
         price: activeHorizPrice, color: "#FFFF00", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Solid,
-        axisLabelVisible: true, axisLabelColor: "#FFFF00", axisLabelBackgroundColor: "#161a25", title: "", draggable: true
+        axisLabelVisible: true, axisLabelColor: "#FFFF00", axisLabelBackgroundColor: "#161a25", title: ""
     });
-    line.applyOptions({ onDrag: l => { activeHorizPrice = l.price; syncHorizLines(); saveHorizIfFavorite(); }});
+    // NOTE: Lightweight Charts v4.1.3 has NO built-in draggable price lines
+    // (no `draggable`/`onDrag` in PriceLineOptions) — dragging is implemented
+    // manually below (attachLineDragHandlers), via pointer events. Do not
+    // re-add onDrag here: the library silently ignores it.
     priceLines[key] = line;
 }
 
@@ -182,10 +308,146 @@ function updateAlertLineOnSeries(series, key) {
     if (alertPrice == null) return;
     const line = series.createPriceLine({
         price: alertPrice, color: "#FFD700", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed,
-        axisLabelVisible: false, title: "", draggable: false
+        axisLabelVisible: true, axisLabelColor: "#000000", axisLabelBackgroundColor: "#FFD700",
+        title: "Alert"
     });
+    // Dragging is implemented manually (attachLineDragHandlers) — see note
+    // on the white line: v4.1.3 has no built-in draggable price lines.
     alertLines[key] = line;
 }
+
+// ==================== MANUAL PRICE-LINE DRAGGING ====================
+// Lightweight Charts v4.1.3 does NOT support draggable price lines, so the
+// drag is implemented here with pointer events on the chart container:
+//  - pointerdown within ~8px of a line (white sync line or gold alert line)
+//    grabs that line; the chart's own pan is disabled for the drag.
+//  - pointermove converts the Y back to a price and moves the line on ALL
+//    charts at once, in place via line.applyOptions({ price }) — nothing is
+//    recreated mid-drag, so the gesture never breaks.
+//  - pointerup ends the drag and saves (favourite line / alert + server sync).
+// Handlers are attached ONCE per container (chart containers survive chart
+// recreations — innerHTML only clears their children), and the current
+// series/chart are always looked up fresh, never closed over.
+let lineDrag = null; // { kind: 'horiz' | 'alert', chart, containerEl, pointerId }
+
+function currentSeriesForContainer(containerEl) {
+    if (containerEl.id === 'fullscreen-chart') return fullscreenChart ? fullscreenChart.series : null;
+    return candleSeries[containerEl.id] || null;
+}
+
+function currentChartForContainer(containerEl) {
+    if (containerEl.id === 'fullscreen-chart') return fullscreenChart ? fullscreenChart.chart : null;
+    return charts[containerEl.id] || null;
+}
+
+function lineAtY(series, y, tolerance = 8) {
+    const candidates = [];
+    if (activeHorizPrice != null) {
+        const cy = series.priceToCoordinate(activeHorizPrice);
+        if (cy != null) candidates.push({ kind: 'horiz', dist: Math.abs(y - cy) });
+    }
+    const ap = alertPrices[currentSymbol];
+    if (ap != null) {
+        const cy = series.priceToCoordinate(ap);
+        if (cy != null) candidates.push({ kind: 'alert', dist: Math.abs(y - cy) });
+    }
+    candidates.sort((x, y2) => x.dist - y2.dist);
+    return candidates.length && candidates[0].dist <= tolerance ? candidates[0].kind : null;
+}
+
+function moveDraggedLine(kind, price) {
+    if (price == null || isNaN(price) || price <= 0) return;
+    if (kind === 'horiz') {
+        activeHorizPrice = price;
+        Object.values(priceLines).forEach(l => { try { l.applyOptions({ price }); } catch (e) {} });
+    } else {
+        alertPrices[currentSymbol] = price;
+        Object.values(alertLines).forEach(l => { try { l.applyOptions({ price }); } catch (e) {} });
+    }
+    const inp = document.getElementById("alert-price-input");
+    if (kind === 'alert' && inp) inp.value = price.toFixed(symbolPricePrecision);
+    const horizInput = document.getElementById("horiz-price");
+    if (kind === 'horiz' && horizInput) horizInput.value = price.toFixed(symbolPricePrecision);
+    updateRulerPercentage();
+}
+
+function endLineDrag(save) {
+    if (!lineDrag) return;
+    const { kind, chart } = lineDrag;
+    lineDrag = null;
+    if (chart) {
+        try {
+            chart.applyOptions({ handleScroll: { pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true } });
+        } catch (e) {}
+    }
+    if (!save) return;
+    if (kind === 'horiz') {
+        saveHorizIfFavorite();
+    } else {
+        localStorage.setItem('alertPrices', JSON.stringify(alertPrices));
+        alertTriggeredSymbols.delete(currentSymbol);
+        scheduleAlertServerSync();
+    }
+}
+
+function attachLineDragHandlers(containerEl) {
+    if (containerEl.dataset.dragWired === '1') return;
+    containerEl.dataset.dragWired = '1';
+    // Capture phase: if a line is grabbed, stop the event before the chart
+    // sees it, so the chart doesn't start panning instead. Plain clicks
+    // (not on a line) pass through untouched.
+    containerEl.addEventListener('pointerdown', (e) => {
+        if (lineDrag) return;
+        const series = currentSeriesForContainer(containerEl);
+        if (!series) return;
+        const rect = containerEl.getBoundingClientRect();
+        const kind = lineAtY(series, e.clientY - rect.top);
+        if (!kind) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const chart = currentChartForContainer(containerEl);
+        lineDrag = { kind, chart, containerEl, pointerId: e.pointerId };
+        if (chart) {
+            try {
+                chart.applyOptions({ handleScroll: { pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false } });
+            } catch (err) {}
+        }
+        try { containerEl.setPointerCapture(e.pointerId); } catch (err) {}
+        containerEl.style.cursor = 'ns-resize';
+    }, true);
+
+    // Hover feedback: show the drag cursor when the pointer is over a line.
+    containerEl.addEventListener('pointermove', (e) => {
+        if (lineDrag) return;
+        const series = currentSeriesForContainer(containerEl);
+        if (!series) return;
+        const rect = containerEl.getBoundingClientRect();
+        containerEl.style.cursor = lineAtY(series, e.clientY - rect.top) ? 'ns-resize' : '';
+    });
+}
+
+// Global move/up: one pair of listeners serves every chart + fullscreen.
+window.addEventListener('pointermove', (e) => {
+    if (!lineDrag || e.pointerId !== lineDrag.pointerId) return;
+    const series = currentSeriesForContainer(lineDrag.containerEl);
+    if (!series) return;
+    const rect = lineDrag.containerEl.getBoundingClientRect();
+    const price = series.coordinateToPrice(e.clientY - rect.top);
+    moveDraggedLine(lineDrag.kind, price);
+});
+
+window.addEventListener('pointerup', (e) => {
+    if (!lineDrag || e.pointerId !== lineDrag.pointerId) return;
+    const containerEl = lineDrag.containerEl;
+    endLineDrag(true);
+    if (containerEl) containerEl.style.cursor = '';
+});
+window.addEventListener('pointercancel', (e) => {
+    if (!lineDrag || e.pointerId !== lineDrag.pointerId) return;
+    const containerEl = lineDrag.containerEl;
+    endLineDrag(false);
+    if (containerEl) containerEl.style.cursor = '';
+});
 
 function updateRulerLineOnSeries(series, key) {
     if (rulerLines[key]) { series.removePriceLine(rulerLines[key]); delete rulerLines[key]; }
@@ -338,10 +600,13 @@ async function createChart(containerId) {
         syncHorizLines();
         saveHorizIfFavorite();
     });
+
+    attachLineDragHandlers(container);
 }
 
 async function loadAllCharts(symbol) {
     currentSymbol = symbol.toUpperCase();
+    alertTriggeredSymbols.delete(currentSymbol);
     activeHorizPrice = savedHorizPrices[currentSymbol] ?? null;
     rulerPrice = null;
 
@@ -426,13 +691,18 @@ function openFullscreen(containerId, tfLabel) {
         saveHorizIfFavorite();
     });
 
+    attachLineDragHandlers(fsDiv);
+
+    applyBtcBandColor(btcColorClass);
     overlay.style.display = "block";
+    tryLockLandscape();
     fullscreenActive = true;
     fullscreenChart = { chart: newChart, series: newSeries };
     fullscreenContainerId = containerId;
 }
 
 function closeFullscreen() {
+    unlockOrientation();
     if (fullscreenChart) fullscreenChart.chart.remove();
     document.getElementById("fullscreen-overlay").style.display = "none";
     fullscreenActive = false;
@@ -443,6 +713,14 @@ function closeFullscreen() {
 
 // ==================== FETCH KLINES ====================
 async function fetchKlines(symbol, interval, limit = 500) {
+    if (currentExchange === "hyperliquid") {
+        try {
+            return await fetchHyperliquidKlines(symbol, interval, limit);
+        } catch (e) {
+            console.error("Fetch Hyperliquid klines failed:", e);
+            return [];
+        }
+    }
     let cleanInterval = interval;
     if (currentExchange === "binance") {
         if (interval === "D") cleanInterval = "1d";
@@ -489,11 +767,50 @@ async function fetchLatestCandle(symbol, interval) {
 // ==================== FETCH PAIRS (BINANCE FIX + BYBIT) ====================
 async function fetchPairs() {
     const listEl = document.getElementById('pairs-list');
-    listEl.innerHTML = "<div class='loading'>Loading active pairs...</div>";
+    // Show "Loading" only on the very first load, while the list is still
+    // empty. Rewriting it on every refresh (every 10s) is what made the
+    // whole list flash.
+    const firstLoad = !listEl.querySelector('.pair-item');
+    if (firstLoad) listEl.innerHTML = "<div class='loading'>Loading active pairs...</div>";
+    // If the exchange is unreachable, say so instead of leaving a stale
+    // "Loading..." (or the previous exchange's rows) on screen.
+    const showPairsError = () => {
+        if (!listEl.querySelector('.pair-item')) {
+            listEl.innerHTML = "<div class='loading'>Could not load pairs for " + currentExchange + ". Check your connection and try again.</div>";
+        }
+    };
 
     try {
+        if (currentExchange === "hyperliquid") {
+            const res = await fetch("https://api.hyperliquid.xyz/info", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ type: "metaAndAssetCtxs" })
+            });
+            if (!res.ok) { showPairsError(); return; }
+            const [meta, ctxs] = await res.json();
+            if (!meta || !Array.isArray(meta.universe) || !Array.isArray(ctxs)) { showPairsError(); return; }
+            allPairsData = meta.universe
+                .map((u, i) => ({ u, ctx: ctxs[i] || {} }))
+                .filter(({ u }) => !u.isDelisted)
+                .map(({ u, ctx }) => {
+                    const mark = Number(ctx.markPx || ctx.midPx || 0);
+                    const prev = Number(ctx.prevDayPx || 0);
+                    return {
+                        s: u.name + "USDT",
+                        lp: mark || 0,
+                        pc: prev ? ((mark - prev) / prev) * 100 : 0,
+                        v: Number(ctx.dayNtlVlm || 0)
+                    };
+                })
+                .filter(p => Number.isFinite(p.v) && p.v > 0);
+            populateList(currentSort);
+            return;
+        }
+
         if (currentExchange === "bybit") {
             const res = await fetch("https://api.bybit.com/v5/market/tickers?category=linear");
+            if (!res.ok) { showPairsError(); return; }
             const data = await res.json();
             const raw = data.result?.list || [];
 
@@ -509,6 +826,7 @@ async function fetchPairs() {
         } else { // BINANCE - VERSIONE CORRETTA
             // 1. Prendi solo simboli attivi da exchangeInfo
             const infoRes = await fetch("https://fapi.binance.com/fapi/v1/exchangeInfo");
+            if (!infoRes.ok) { showPairsError(); return; }
             const info = await infoRes.json();
 
             const activeSymbols = new Set(
@@ -523,6 +841,7 @@ async function fetchPairs() {
 
             // 2. Prendi dati prezzo e volume
             const tickerRes = await fetch("https://fapi.binance.com/fapi/v1/ticker/24hr");
+            if (!tickerRes.ok) { showPairsError(); return; }
             const tickers = await tickerRes.json();
 
             allPairsData = tickers
@@ -538,48 +857,96 @@ async function fetchPairs() {
         populateList(currentSort);
     } catch (e) {
         console.error("Fetch pairs error:", e);
-        listEl.innerHTML = "<div class='loading'>Error loading pairs. Retrying in 5s...</div>";
+        // Keep the old rows visible on a failed refresh — only show the
+        // error state if the list is still empty.
+        showPairsError();
         setTimeout(fetchPairs, 5000);
     }
 }
 
 function populateList(sortType) {
+    // Differential update: rows are created ONCE and then updated in place.
+    // Rebuilding the whole list with innerHTML on every refresh is what made
+    // it flicker, jump and lose the scroll position. Now only price / %
+    // text changes on existing rows; rows are added, removed or moved only
+    // when the displayed symbol set or order really changes. Scroll position,
+    // the active row and favourite stars are preserved.
     const list = document.getElementById('pairs-list');
     if (!list) return;
-    const currentScroll = list.scrollTop;
+    if (allPairsData.length === 0) {
+        if (!list.querySelector('.pair-item')) {
+            list.innerHTML = "<div class='loading'>No pairs loaded</div>";
+        }
+        return;
+    }
+    const loadingEl = list.querySelector('.loading');
+    if (loadingEl) loadingEl.remove();
 
     let sorted = [...allPairsData];
     if (sortType === "volume") sorted.sort((a, b) => b.v - a.v);
     else if (sortType === "gainers") sorted.sort((a, b) => b.pc - a.pc);
-    else if (sortType === "losers") sorted.sort((a, b) => a.pc - a.pc);
+    else if (sortType === "losers") sorted.sort((a, b) => a.pc - b.pc);
 
     const favs = sorted.filter(p => favorites.includes(p.s));
     const others = sorted.filter(p => !favorites.includes(p.s));
-    const final = [...favs, ...others];
+    const final = [...favs, ...others.slice(0, 100)];
 
-    list.innerHTML = final.map(p => {
+    const existing = new Map();
+    list.querySelectorAll('.pair-item').forEach(row => {
+        if (row.dataset.symbol) existing.set(row.dataset.symbol, row);
+    });
+
+    const scrollTop = list.scrollTop;
+    const wanted = new Set(final.map(p => p.s));
+
+    existing.forEach((row, symbol) => {
+        if (!wanted.has(symbol)) { row.remove(); existing.delete(symbol); }
+    });
+
+    final.forEach(p => {
         const isFav = favorites.includes(p.s);
         const change = parseFloat(p.pc || 0).toFixed(2);
         const color = change >= 0 ? "#00ff85" : "#ff3b3b";
-        const activeClass = p.s === currentSymbol ? "active" : "";
+        const display = getDisplaySymbol(p.s);
+        const priceText = formatPrice(p.lp);
+        const pctText = (change >= 0 ? '+' : '') + change + '%';
 
-        return `
-            <div class="pair-item ${activeClass}" onclick="loadAllCharts('${p.s}')">
+        let row = existing.get(p.s);
+        if (!row) {
+            row = document.createElement("div");
+            row.className = "pair-item";
+            row.dataset.symbol = p.s;
+            row.innerHTML = `
                 <div style="display:flex;flex-direction:column;">
-                    <span style="font-weight:bold;color:white;font-size:15px;">${getDisplaySymbol(p.s)}</span>
-                    <span style="color:#aaa;font-size:13px;">${formatPrice(p.lp)}</span>
+                    <span class="pair-name" style="font-weight:bold;color:white;font-size:15px;"></span>
+                    <span class="pair-price" style="color:#aaa;font-size:13px;"></span>
                 </div>
                 <div style="display:flex;align-items:center;gap:12px;">
-                    <span style="color:${color};font-weight:bold;font-size:14px;">${change >= 0 ? '+' : ''}${change}%</span>
-                    <span class="star-icon ${isFav ? 'active' : ''}" onclick="event.stopPropagation();toggleFavorite('${p.s}')">
-                        ${isFav ? '★' : '☆'}
-                    </span>
-                </div>
-            </div>
-        `;
-    }).join('');
+                    <span class="pair-pct" style="font-weight:bold;font-size:14px;"></span>
+                    <span class="star-icon"></span>
+                </div>`;
+            row.querySelector('.star-icon').addEventListener('click', (e) => {
+                e.stopPropagation();
+                toggleFavorite(p.s);
+            });
+            row.addEventListener('click', () => loadAllCharts(p.s));
+            existing.set(p.s, row);
+        }
+        const nameEl = row.querySelector('.pair-name');
+        const priceEl = row.querySelector('.pair-price');
+        const pctEl = row.querySelector('.pair-pct');
+        const starEl = row.querySelector('.star-icon');
+        if (nameEl.textContent !== display) nameEl.textContent = display;
+        if (priceEl.textContent !== priceText) priceEl.textContent = priceText;
+        if (pctEl.textContent !== pctText) pctEl.textContent = pctText;
+        if (pctEl.style.color !== color) pctEl.style.color = color;
+        if (starEl.textContent !== (isFav ? '★' : '☆')) starEl.textContent = isFav ? '★' : '☆';
+        starEl.classList.toggle('active', isFav);
+        row.classList.toggle('active', p.s === currentSymbol);
+        list.appendChild(row); // moves the row into place only if the order changed
+    });
 
-    list.scrollTop = currentScroll;
+    list.scrollTop = scrollTop;
 }
 
 // ==================== ALERT SETUP ====================
@@ -597,6 +964,7 @@ document.getElementById('set-local-alert').onclick = () => {
     if (!isNaN(val)) {
         alertPrices[currentSymbol] = val;
         localStorage.setItem('alertPrices', JSON.stringify(alertPrices));
+        alertTriggeredSymbols.delete(currentSymbol);
         syncHorizLines();
         document.getElementById('alert-setup').style.display = "none";
 
@@ -658,13 +1026,42 @@ async function updateLive() {
         if (latest) fullscreenChart.series.update(latest);
     }
 
+    // Alert check on the 5m chart. The Telegram message itself is sent by the
+    // Render server (set_alert); while the app is open you ALSO get a desktop
+    // notification here as a fallback — never a second Telegram message.
+    if (alertPrices[currentSymbol] && candleSeries["chart-5m"] && !alertTriggeredSymbols.has(currentSymbol)) {
+        const data = candleSeries["chart-5m"].data();
+        if (data.length >= 2) {
+            const prev = data[data.length - 2];
+            const last = data[data.length - 1];
+            const alertPrice = alertPrices[currentSymbol];
+            const crossedUp = prev.close < alertPrice && last.close >= alertPrice;
+            const crossedDown = prev.close > alertPrice && last.close <= alertPrice;
+            if (crossedUp || crossedDown) {
+                alertTriggeredSymbols.add(currentSymbol);
+                syncHorizLines(); // hides the gold line once triggered
+                if (Notification.permission === "granted") {
+                    new Notification("Price Alert!", {
+                        body: `${currentSymbol} crossed ${alertPrice}\nCurrent price: ${last.close.toFixed(symbolPricePrecision)} (Telegram alert sent by server)`
+                    });
+                    const chartContainer = document.getElementById("chart-5m");
+                    if (chartContainer && window.html2canvas) {
+                        html2canvas(chartContainer, { backgroundColor: "#0f1117" }).then(canvas => {
+                            const link = document.createElement("a");
+                            link.href = canvas.toDataURL("image/png");
+                            link.download = `${currentSymbol}_alert_${alertPrice}.png`;
+                            link.click();
+                        }).catch(() => {});
+                    }
+                }
+            }
+        }
+    }
+
     const btc = await fetchLatestCandle("BTCUSDT", "30");
     if (btc) {
         const cls = btc.close > btc.open ? "green" : (btc.close < btc.open ? "red" : "neutral");
-        document.querySelectorAll('.chart-title').forEach(t => {
-            t.classList.remove('green','red','neutral');
-            t.classList.add(cls);
-        });
+        applyBtcBandColor(cls);
     }
 };
 
@@ -673,9 +1070,18 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('exchange-select').addEventListener('change', async e => {
         currentExchange = e.target.value;
         localStorage.setItem('currentExchange', currentExchange);
+        const oldSymbol = currentSymbol;
         allPairsData = [];
         await fetchPairs();
-        if (allPairsData.length > 0) await loadAllCharts(allPairsData[0].s);
+        if (allPairsData.length === 0) {
+            // Exchange unreachable (no pairs at all): don't leave the previous
+            // exchange's rows and titles on screen — say so clearly.
+            document.getElementById('pairs-list').innerHTML =
+                "<div class='loading'>Could not load pairs for " + currentExchange + ". Check your connection and try again.</div>";
+            document.querySelectorAll('.chart-title .title-text').forEach(el => el.textContent = "No data");
+        } else if (allPairsData.some(p => p.s === oldSymbol)) await loadAllCharts(oldSymbol);
+        else if (allPairsData.some(p => p.s === "BTCUSDT")) await loadAllCharts("BTCUSDT");
+        else if (allPairsData.length > 0) await loadAllCharts(allPairsData[0].s);
     });
 
     document.getElementById('sort-select').addEventListener('change', e => {
@@ -729,6 +1135,8 @@ document.addEventListener('DOMContentLoaded', () => {
             "chart-1d": document.getElementById('tf-chart-1d').value
         };
 
+        const horizInput = document.getElementById('horiz-price');
+        const horizVal = horizInput ? horizInput.value : "";
         personalTGToken = document.getElementById('personal-tg-token').value.trim();
         personalTGChatID = document.getElementById('personal-tg-chatid').value.trim();
 
@@ -738,17 +1146,71 @@ document.addEventListener('DOMContentLoaded', () => {
 
         settingsModal.style.display = "none";
         await loadAllCharts(currentSymbol);
+        // Apply a typed horizontal-line price (loadAllCharts restores the
+        // saved line for favourites, so the typed value goes after it).
+        if (horizVal === "" || isNaN(Number(horizVal))) {
+            if (horizVal === "") { activeHorizPrice = null; syncHorizLines(); saveHorizIfFavorite(); }
+        } else {
+            activeHorizPrice = Number(horizVal);
+            syncHorizLines();
+            saveHorizIfFavorite();
+        }
     };
 
     document.getElementById('open-botfather-btn').onclick = () => window.open('https://t.me/BotFather', '_blank');
     document.getElementById('close-alert-setup').onclick = () => document.getElementById('alert-setup').style.display = "none";
 
     document.getElementById('open-in-exchange').onclick = () => {
-        const url = currentExchange === "bybit" 
-            ? `https://www.bybit.com/trade/usdt/${currentSymbol}` 
-            : `https://www.binance.com/en/futures/${currentSymbol}`;
-        window.open(url, '_blank');
+        window.open(exchangeTradeLink(currentSymbol), '_blank');
     };
+
+    document.getElementById('remove-alert').onclick = () => {
+        // Removes the alert locally. Note: an alert already registered on the
+        // server cannot be deleted from here — set a new alert to replace it.
+        delete alertPrices[currentSymbol];
+        localStorage.setItem('alertPrices', JSON.stringify(alertPrices));
+        alertTriggeredSymbols.delete(currentSymbol);
+        syncHorizLines();
+        document.getElementById('alert-setup').style.display = "none";
+    };
+
+    document.querySelectorAll('.title-trade').forEach(el => {
+        el.onclick = () => window.open(exchangeTradeLink(currentSymbol), '_blank');
+    });
+
+    document.getElementById('test-telegram').onclick = async () => {
+        const statusEl = document.getElementById('tg-status');
+        personalTGToken = document.getElementById('personal-tg-token').value.trim();
+        personalTGChatID = document.getElementById('personal-tg-chatid').value.trim();
+        localStorage.setItem('personalTGToken', personalTGToken);
+        localStorage.setItem('personalTGChatID', personalTGChatID);
+        if (statusEl) statusEl.textContent = "Status: sending test message...";
+        const result = await sendTelegramTestMessage();
+        if (statusEl) {
+            statusEl.textContent = result.ok
+                ? "Status: test message sent! Check Telegram."
+                : "Status: test failed — " + result.error + " Check the token and Chat ID.";
+        }
+    };
+
+    const rotateDismiss = document.getElementById("rotate-dismiss");
+    if (rotateDismiss) {
+        rotateDismiss.onclick = () => {
+            const hint = document.getElementById("rotate-hint");
+            if (hint) hint.style.display = "none";
+        };
+    }
+    tryLockLandscape();
+
+    const pairsToggle = document.getElementById("pairs-toggle");
+    if (pairsToggle) {
+        pairsToggle.onclick = () => {
+            const pairs = document.getElementById("pairs");
+            const collapsed = pairs.classList.toggle("collapsed");
+            pairsToggle.textContent = collapsed ? "Pairs ▸" : "Pairs ▾";
+            pairsToggle.setAttribute("aria-expanded", String(!collapsed));
+        };
+    }
 
     document.getElementById('close-fullscreen').addEventListener('click', closeFullscreen);
 
@@ -791,13 +1253,23 @@ window.onload = async () => {
     currentExchange = localStorage.getItem('currentExchange') || "bybit";
     document.getElementById("exchange-select").value = currentExchange;
 
+    const tgTokenEl = document.getElementById('personal-tg-token');
+    const tgChatEl = document.getElementById('personal-tg-chatid');
+    if (tgTokenEl) tgTokenEl.value = personalTGToken;
+    if (tgChatEl) tgChatEl.value = personalTGChatID;
+
     await loadAllCharts(currentSymbol);
     await fetchPairs();
+
+    tryLockLandscape();
+    if (typeof Notification !== "undefined" && Notification.permission === "default") {
+        Notification.requestPermission().catch(() => {});
+    }
 
     setInterval(updateLive, 2000);
     setInterval(fetchPairs, 10000);
 };
 
 if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js'));
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
 }
