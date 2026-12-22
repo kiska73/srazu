@@ -166,6 +166,25 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     min-height: 0;
 }
 
+/* Floating button that opens the pairs list on phones in landscape.
+   Hidden everywhere else. */
+#pairs-fab {
+    display: none;
+    position: fixed;
+    right: 10px;
+    bottom: 10px;
+    z-index: 2100;
+    background: #2a3150;
+    color: #fff;
+    border: 1px solid #3a4266;
+    border-radius: 20px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+}
+
 /* ====================== PAIRS PANEL ====================== */
 
 #pairs {
@@ -497,13 +516,16 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     }
 }
 
-/* ---------- Phone landscape: 2x2 grid + slim sidebar, like desktop ---------- */
+/* ---------- Phone landscape (e.g. Pixel 8a, ~411 CSS px tall):
+   charts first. Title bands slim, pairs list hidden by default and
+   opened as a drawer with the floating button, so the 4 charts get
+   the whole screen. ---------- */
 @media (max-width: 920px) and (orientation: landscape) {
     body { overflow: hidden; }
 
     #app {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 200px;
+        grid-template-columns: minmax(0, 1fr);
         height: 100vh;
         height: 100dvh;
     }
@@ -511,21 +533,47 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     #charts {
         grid-template-columns: 1fr 1fr;
         grid-template-rows: 1fr 1fr;
-        gap: 8px;
-        padding: 8px;
+        gap: 4px;
+        padding: 4px;
         height: 100%;
     }
 
+    /* Slim title bands: 44px -> 28px. On a 411px-tall landscape
+       screen that gives ~32px back to the charts. */
+    .chart-title {
+        min-height: 28px;
+        padding: 2px 6px;
+        gap: 4px;
+        font-size: 12px;
+    }
+    .title-bell, .title-ruler, .title-trade, .title-fullscreen {
+        width: 28px;
+        height: 28px;
+        min-width: 28px;
+        font-size: 16px;
+        border-radius: 4px;
+    }
+    .title-text, .title-pct { font-size: 12px; }
+
+    /* Pairs list: drawer, closed by default. */
     #pairs {
-        border-left: 1px solid #222;
-        border-top: none;
+        position: fixed;
+        top: 0;
+        right: 0;
+        width: min(240px, 72vw);
         height: 100vh;
         height: 100dvh;
-        min-height: 0;
+        z-index: 2000;
+        background: #0f1117;
+        border-left: 1px solid #2a3150;
+        box-shadow: -8px 0 24px rgba(0,0,0,0.6);
+        transform: translateX(105%);
+        transition: transform 0.25s ease;
     }
-
+    #pairs.open { transform: none; }
     #pairs-list { max-height: none; }
     #pairs-toggle { display: none; }
+    #pairs-fab { display: block; }
 }
 
 /* ---------- Phone portrait: charts stacked, pairs below, 44px targets ---------- */
