@@ -334,7 +334,7 @@ function updateAlertLineOnSeries(series, key) {
 // Handlers are attached ONCE per container (chart containers survive chart
 // recreations — innerHTML only clears their children), and the current
 // series/chart are always looked up fresh, never closed over.
-let lineDrag = null; // { kind: 'horiz' | 'alert', chart, containerEl, pointerId }
+let lineDrag = null; // { kind: 'horiz' | 'alert', chart, containerEl, pointerId, grabOffsetY }
 
 function currentSeriesForContainer(containerEl) {
     if (containerEl.id === 'fullscreen-chart') return fullscreenChart ? fullscreenChart.series : null;
@@ -379,8 +379,9 @@ function moveDraggedLine(kind, price) {
 
 function endLineDrag(save) {
     if (!lineDrag) return;
-    const { kind, chart } = lineDrag;
+    const { kind, chart, containerEl } = lineDrag;
     lineDrag = null;
+    if (containerEl) containerEl.style.touchAction = '';
     if (chart) {
         try {
             chart.applyOptions({ handleScroll: { pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true } });
@@ -407,12 +408,26 @@ function attachLineDragHandlers(containerEl) {
         const series = currentSeriesForContainer(containerEl);
         if (!series) return;
         const rect = containerEl.getBoundingClientRect();
-        const kind = lineAtY(series, e.clientY - rect.top);
+        const pointerY = e.clientY - rect.top;
+        // A finger is ~40px wide and a line is 1px: on touch the grab area
+        // must be much bigger than the 8px that work with a mouse, or the
+        // grab misses and the chart pans instead of the line moving.
+        const tolerance = e.pointerType === 'touch' ? 22 : 8;
+        const kind = lineAtY(series, pointerY, tolerance);
         if (!kind) return;
         e.preventDefault();
         e.stopPropagation();
         const chart = currentChartForContainer(containerEl);
-        lineDrag = { kind, chart, containerEl, pointerId: e.pointerId };
+        // Remember how far the fingertip is from the line, so the line
+        // stays where it was grabbed instead of jumping under the finger.
+        const grabbedPrice = kind === 'horiz' ? activeHorizPrice : alertPrices[currentSymbol];
+        const lineY = series.priceToCoordinate(grabbedPrice);
+        const grabOffsetY = lineY != null ? lineY - pointerY : 0;
+        lineDrag = { kind, chart, containerEl, pointerId: e.pointerId, grabOffsetY };
+        // touch-action: none stops the browser from stealing the gesture
+        // as a page scroll / chart pan (that was the "moves badly" bug:
+        // the drag got cancelled mid-gesture and the line jumped).
+        containerEl.style.touchAction = 'none';
         if (chart) {
             try {
                 chart.applyOptions({ handleScroll: { pressedMouseMove: false, horzTouchDrag: false, vertTouchDrag: false } });
@@ -435,12 +450,13 @@ function attachLineDragHandlers(containerEl) {
 // Global move/up: one pair of listeners serves every chart + fullscreen.
 window.addEventListener('pointermove', (e) => {
     if (!lineDrag || e.pointerId !== lineDrag.pointerId) return;
+    e.preventDefault();
     const series = currentSeriesForContainer(lineDrag.containerEl);
     if (!series) return;
     const rect = lineDrag.containerEl.getBoundingClientRect();
-    const price = series.coordinateToPrice(e.clientY - rect.top);
+    const price = series.coordinateToPrice(e.clientY - rect.top + (lineDrag.grabOffsetY || 0));
     moveDraggedLine(lineDrag.kind, price);
-});
+}, { passive: false });
 
 window.addEventListener('pointerup', (e) => {
     if (!lineDrag || e.pointerId !== lineDrag.pointerId) return;
@@ -613,12 +629,27 @@ async function createChart(containerId) {
 // ‹ › arrows (and keyboard Left/Right): move to the previous / next pair
 // in the list as currently sorted — e.g. through all the Top Gainers one
 // by one, without reopening the menu. Wraps around at the ends.
-function goToPair(offset) {
+async function goToPair(offset) {
     if (!pairNavOrder.length) return;
     let i = pairNavOrder.indexOf(currentSymbol);
     if (i < 0) i = 0;
     else i = (i + offset + pairNavOrder.length) % pairNavOrder.length;
-    loadAllCharts(pairNavOrder[i]);
+    const next = pairNavOrder[i];
+    // Fullscreen: stay fullscreen on the SAME timeframe and just swap
+    // the pair — e.g. enlarge the 1h chart, then scroll all pairs enlarged.
+    if (fullscreenActive && fullscreenContainerId) {
+        const containerId = fullscreenContainerId;
+        const label = customLabels[customIntervals[containerId]] || customIntervals[containerId];
+        // Update the fullscreen title AT ONCE, before the new candles load,
+        // so the pair name never lags behind the chart.
+        const fsTitleEl = document.getElementById("fullscreen-title");
+        if (fsTitleEl) fsTitleEl.querySelector('.title-text').textContent = next + ' - ' + label;
+        if (fullscreenChart) fullscreenChart.chart.remove();
+        await loadAllCharts(next);
+        openFullscreen(containerId, label);
+        return;
+    }
+    loadAllCharts(next);
 }
 
 async function loadAllCharts(symbol) {
@@ -1230,10 +1261,9 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
 
-    const pairPrev = document.getElementById("pair-prev");
-    if (pairPrev) pairPrev.onclick = () => goToPair(-1);
-    const pairNext = document.getElementById("pair-next");
-    if (pairNext) pairNext.onclick = () => goToPair(1);
+    document.querySelectorAll(".title-nav").forEach(el => {
+        el.onclick = (e) => { e.stopPropagation(); goToPair(Number(el.dataset.dir)); };
+    });
     document.addEventListener("keydown", (e) => {
         const tag = (e.target && e.target.tagName) || "";
         if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
