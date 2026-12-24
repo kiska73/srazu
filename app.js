@@ -1031,13 +1031,26 @@ function currentPrice() {
     return null;
 }
 
+// Round a price to a "nice" nearby level: BTC 48543 -> 48500, ETH 3207 -> 3210,
+// SOL 213.4 -> 213, a 0.32 coin -> 0.32. The alert is a FIXED level: it is
+// set once near the current price and never follows the live price.
+function roundNicePrice(price) {
+    if (price == null || !Number.isFinite(price) || price <= 0) return null;
+    const step = price >= 10000 ? 100 : price >= 1000 ? 10 : price >= 100 ? 1
+        : price >= 10 ? 0.1 : price >= 1 ? 0.01 : price >= 0.1 ? 0.001 : 0.0001;
+    return Math.round(price / step) * step;
+}
+
 function openAlertSetup() {
     const panel = document.getElementById('alert-setup');
     const input = document.getElementById('alert-price-input');
     panel.style.display = "block";
-    const start = activeHorizPrice ?? currentPrice();
+    // The alert NEVER starts from the sync line: that price can be far away
+    // and off-chart. It starts from the current price, rounded to a nice
+    // nearby level, and stays fixed there until the user drags it.
+    const start = roundNicePrice(currentPrice());
     input.value = start != null ? start.toFixed(symbolPricePrecision) : "";
-    input.placeholder = "Empty = current price";
+    input.placeholder = "Empty = current price (rounded)";
 }
 
 document.getElementById('set-local-alert').onclick = () => {
@@ -1045,7 +1058,7 @@ document.getElementById('set-local-alert').onclick = () => {
     // visible in the middle of the chart instead of doing nothing (or
     // landing at price 0, off-chart and invisible).
     let val = parseFloat(document.getElementById('alert-price-input').value);
-    if (isNaN(val)) val = currentPrice();
+    if (isNaN(val)) val = roundNicePrice(currentPrice());
     if (val != null && val > 0) {
         document.getElementById('alert-price-input').value = val.toFixed(symbolPricePrecision);
         alertPrices[currentSymbol] = val;
