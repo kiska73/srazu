@@ -335,6 +335,12 @@ function updateAlertLineOnSeries(series, key) {
 // recreations — innerHTML only clears their children), and the current
 // series/chart are always looked up fresh, never closed over.
 let lineDrag = null; // { kind: 'horiz' | 'alert', chart, containerEl, pointerId, grabOffsetY }
+// After a line drag ends, the chart still fires a "click" at the release
+// point. Without this guard that click creates a SECOND line (the yellow
+// sync line) right where the gold alert line was dropped, so the user sees
+// two lines following each other in parallel. Ignore clicks for a moment
+// after any drag ends.
+let suppressClickUntil = 0;
 
 function currentSeriesForContainer(containerEl) {
     if (containerEl.id === 'fullscreen-chart') return fullscreenChart ? fullscreenChart.series : null;
@@ -379,6 +385,7 @@ function moveDraggedLine(kind, price) {
 
 function endLineDrag(save) {
     if (!lineDrag) return;
+    suppressClickUntil = Date.now() + 350;
     const { kind, chart, containerEl } = lineDrag;
     lineDrag = null;
     if (containerEl) containerEl.style.touchAction = '';
@@ -454,7 +461,11 @@ window.addEventListener('pointermove', (e) => {
     const series = currentSeriesForContainer(lineDrag.containerEl);
     if (!series) return;
     const rect = lineDrag.containerEl.getBoundingClientRect();
-    const price = series.coordinateToPrice(e.clientY - rect.top + (lineDrag.grabOffsetY || 0));
+    // Touch batches several moves into one event: take the freshest sample
+    // so the line tracks the finger instead of jumping between old points.
+    const evts = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [e];
+    const last = evts.length ? evts[evts.length - 1] : e;
+    const price = series.coordinateToPrice(last.clientY - rect.top + (lineDrag.grabOffsetY || 0));
     moveDraggedLine(lineDrag.kind, price);
 }, { passive: false });
 
@@ -608,6 +619,7 @@ async function createChart(containerId) {
     if (rulerMode && rulerPrice !== null) updateRulerLineOnSeries(series, containerId);
 
     chart.subscribeClick(p => {
+        if (Date.now() < suppressClickUntil) return;
         if (p?.point) {
             const price = series.coordinateToPrice(p.point.y);
             if (rulerMode) rulerPrice = price;
@@ -732,6 +744,7 @@ function openFullscreen(containerId, tfLabel) {
     if (rulerMode && rulerPrice !== null) updateRulerLineOnSeries(newSeries, "fullscreen");
 
     newChart.subscribeClick(p => {
+        if (Date.now() < suppressClickUntil) return;
         if (p?.point) {
             const price = newSeries.coordinateToPrice(p.point.y);
             if (rulerMode) rulerPrice = price;

@@ -164,7 +164,13 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     flex: 1;
     position: relative;
     min-height: 0;
+    /* The browser must never turn a finger drag into a page scroll:
+       with touch-action pan the drag was stolen mid-gesture and the line
+       moved in jumps. Lightweight Charts still pans with its own pointer
+       handling (handleScroll), so panning still works. */
+    touch-action: none;
 }
+#fullscreen-chart { touch-action: none; }
 
 /* Prev / next pair arrows: inside the title bars, as drawn in the photo.
    ‹ sits at the right (inner) end of the LEFT top chart's title,
