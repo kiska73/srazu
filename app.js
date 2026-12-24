@@ -1020,18 +1020,34 @@ function populateList(sortType) {
 }
 
 // ==================== ALERT SETUP ====================
+// Current market price: last close of the 5m chart, falling back to any
+// other timeframe. Never 0 — a 0 price would put the alert line off-chart
+// and invisible.
+function currentPrice() {
+    for (const id of ["chart-5m", "chart-30m", "chart-4h", "chart-1d"]) {
+        const c = seriesData[id]?.at(-1)?.close;
+        if (c != null && Number.isFinite(c) && c > 0) return c;
+    }
+    return null;
+}
+
 function openAlertSetup() {
     const panel = document.getElementById('alert-setup');
     const input = document.getElementById('alert-price-input');
     panel.style.display = "block";
-    input.value = activeHorizPrice 
-        ? activeHorizPrice.toFixed(symbolPricePrecision) 
-        : (seriesData["chart-5m"]?.at(-1)?.close || 0).toFixed(symbolPricePrecision);
+    const start = activeHorizPrice ?? currentPrice();
+    input.value = start != null ? start.toFixed(symbolPricePrecision) : "";
+    input.placeholder = "Empty = current price";
 }
 
 document.getElementById('set-local-alert').onclick = () => {
-    const val = parseFloat(document.getElementById('alert-price-input').value);
-    if (!isNaN(val)) {
+    // Empty input = current price, so the gold alert line always starts
+    // visible in the middle of the chart instead of doing nothing (or
+    // landing at price 0, off-chart and invisible).
+    let val = parseFloat(document.getElementById('alert-price-input').value);
+    if (isNaN(val)) val = currentPrice();
+    if (val != null && val > 0) {
+        document.getElementById('alert-price-input').value = val.toFixed(symbolPricePrecision);
         alertPrices[currentSymbol] = val;
         localStorage.setItem('alertPrices', JSON.stringify(alertPrices));
         alertTriggeredSymbols.delete(currentSymbol);
