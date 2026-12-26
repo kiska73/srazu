@@ -18,7 +18,7 @@ SDK. Your Telegram bot token and chat ID are stored only on your own device
 ## Why try it — the three practical advantages
 
 1. **4 timeframes together.** The same pair on 4 charts at once (default
-   5m / 30m / 4h / 1d, each changeable), on Bybit, Binance and Hyperliquid.
+   5m / 30m / 4h / 1d, each changeable), on Bybit, Binance, Hyperliquid and OKX.
    One glance, no switching back and forth.
 2. **Synced line + price ruler.** Click any chart to drop a horizontal line
    that appears on all 4 charts, drag it to move it, and use the 📏 ruler

@@ -19,7 +19,7 @@ PRIVACY
 
 WHY TRY IT
 - 4 timeframes together: the same pair on 4 charts at once (5m / 30m /
-  4h / 1d), on Bybit, Binance and Hyperliquid.
+  4h / 1d), on Bybit, Binance, Hyperliquid and OKX.
 - Synced line + price ruler: one click drops a line on all 4 charts; the
   ruler measures the % move from that line.
 - Straight to the exchange: the ↗ button in every chart title opens the
@@ -28,7 +28,7 @@ WHY TRY IT
 MAIN FEATURES
 - Four real-time charts of the same perpetual pair at once, each with its
   own timeframe (default 5m / 30m / 4h / 1d).
-- Exchanges: Bybit, Binance and Hyperliquid — switch anytime.
+- Exchanges: Bybit, Binance, Hyperliquid and OKX — switch anytime.
 - Pairs list sorted by volume, top gainers or top losers (24h).
 - EMA 1-4 (5, 10, 60, 223) and Bollinger Bands.
 - Synchronized analysis line: add with one click, drag it on any chart.
