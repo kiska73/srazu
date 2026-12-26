@@ -50,6 +50,33 @@ let personalTGChatID = localStorage.getItem('personalTGChatID') || '';
 
 const SERVER_URL = "https://srazu-bot.onrender.com";
 
+// Pro build = the paid app (unlimited alerts). The free build defines
+// FREE_VERSION = true; here it is undefined, so this is true.
+function isProBuild() { return (typeof FREE_VERSION === 'undefined') || !FREE_VERSION; }
+
+// FREE VERSION: charts are free, Telegram alerts are Pro. When true, the
+// alert bell shows the upgrade modal instead of the alert panel, and no
+// gold alert line is ever drawn. Set to false for the paid (Pro) build.
+// UPGRADE_URL: replace with the real Play Store link of the app once it is
+// published (Play Console > Setup > App availability, or the store URL:
+// https://play.google.com/store/apps/details?id=<package-name>).
+const FREE_VERSION = true;
+// Payments (no Play Store): Stripe payment links. Replace with the real
+// links from your Stripe dashboard (create two subscription products:
+// €6/month and €60/12 months, then their Payment Links), one per plan.
+// The app appends ?client_reference_id=<Telegram chat ID or device ID> to
+// the link, so Stripe tells the server exactly who paid.
+const UPGRADE_URL_MONTHLY = "https://buy.stripe.com/REPLACE-MONTHLY-LINK";
+const UPGRADE_URL_YEARLY = "https://buy.stripe.com/REPLACE-YEARLY-LINK";
+// Free trial: a user can set 5 alerts for free, then alerts require Pro.
+// The count lives in localStorage; setting a new alert uses one up.
+// (Clearing the app's data resets it — the same hassle as making a new
+// Telegram bot every 5 alerts, which is the point: paying is easier.)
+const FREE_ALERT_TRIAL = 5;
+let freeAlertsUsed = parseInt(localStorage.getItem('freeAlertsUsed') || '0', 10) || 0;
+let isProUser = localStorage.getItem('isProUser') === '1'; // set by the server (paid via Stripe)
+function trialAlertsLeft() { return Math.max(0, FREE_ALERT_TRIAL - freeAlertsUsed); }
+
 let deviceId = localStorage.getItem('deviceId') || crypto.randomUUID();
 localStorage.setItem('deviceId', deviceId);
 
@@ -109,7 +136,7 @@ function scheduleAlertServerSync() {
             // FIX 2026-12-22: the server reads `alert_price` / `sync_price`.
             // Sending only `price` made the server see price 0 and DELETE
             // the alert. Send all three names so old and new servers work.
-            body: JSON.stringify({ device_id: deviceId, exchange: currentExchange, symbol: currentSymbol, price, alert_price: price, sync_price: activeHorizPrice ?? price, token: personalTGToken, chatId: personalTGChatID })
+            body: JSON.stringify({ device_id: deviceId, exchange: currentExchange, symbol: currentSymbol, price, alert_price: price, sync_price: activeHorizPrice ?? price, token: personalTGToken, chatId: personalTGChatID, pro: isProBuild() })
         }).then(r => { if (!r.ok) console.error("set_alert rejected:", r.status); }).catch(() => console.log("Server offline - alert saved locally only"));
     }, 600);
 }
@@ -432,6 +459,9 @@ function attachLineDragHandlers(containerEl) {
         const tolerance = e.pointerType === 'touch' ? 22 : 8;
         const kind = lineAtY(series, pointerY, tolerance);
         if (!kind) return;
+        // Trial over: the gold alert line can't be dragged to a new price —
+        // that would be a free alert. Show the upgrade instead.
+        if (kind === 'alert' && typeof FREE_VERSION !== 'undefined' && FREE_VERSION && !isProUser && freeAlertsUsed >= FREE_ALERT_TRIAL) { showUpgradeModal(true); return; }
         e.preventDefault();
         e.stopPropagation();
         const chart = currentChartForContainer(containerEl);
@@ -1076,10 +1106,59 @@ function roundNicePrice(price) {
     return Math.round(price / step) * step;
 }
 
+function upgradeHref(base) {
+    const ref = encodeURIComponent(personalTGChatID || deviceId || "");
+    return base + (base.includes("?") ? "&" : "?") + "client_reference_id=" + ref;
+}
+
+function showUpgradeModal(trialOver) {
+    const linkM = document.getElementById('upgrade-link-monthly');
+    if (linkM) linkM.href = upgradeHref(UPGRADE_URL_MONTHLY);
+    const linkY = document.getElementById('upgrade-link-yearly');
+    if (linkY) linkY.href = upgradeHref(UPGRADE_URL_YEARLY);
+    const title = document.getElementById('upgrade-title');
+    if (title) title.textContent = trialOver ? "You've used your 5 free alerts" : "Telegram Alerts — Pro";
+    const sub = document.getElementById('upgrade-sub');
+    if (sub) sub.textContent = trialOver ? "Upgrade to Pro to keep getting Telegram price alerts." : "Telegram price alerts are SRAZU's Pro feature.";
+    const modal = document.getElementById('upgrade-modal');
+    if (modal) { modal.style.display = "flex"; }
+}
+
+// The server is the authority on the trial: it records who used the
+// free alerts (by Telegram chat ID, else device ID), so clearing the
+// app's data cannot reset the trial. Sync the local count from it.
+async function syncTrialStatus() {
+    try {
+        const q = new URLSearchParams({ chatId: personalTGChatID || "", device_id: deviceId || "" });
+        const r = await fetch(`${SERVER_URL}/trial_status?${q}`);
+        if (!r.ok) return;
+        const d = await r.json();
+        if (typeof d.trial_used === 'number') {
+            freeAlertsUsed = Math.max(freeAlertsUsed, d.trial_used);
+            localStorage.setItem('freeAlertsUsed', String(freeAlertsUsed));
+        }
+        if (typeof d.is_pro === 'boolean') {
+            isProUser = d.is_pro;
+            localStorage.setItem('isProUser', isProUser ? '1' : '0');
+        }
+    } catch (e) { /* server offline: the local count stands */ }
+}
+
 function openAlertSetup() {
+    syncTrialStatus();
+    if (typeof FREE_VERSION !== 'undefined' && FREE_VERSION && !isProUser && freeAlertsUsed >= FREE_ALERT_TRIAL) { showUpgradeModal(true); return; }
     const panel = document.getElementById('alert-setup');
     const input = document.getElementById('alert-price-input');
     panel.style.display = "block";
+    const trialNote = document.getElementById('trial-note');
+    if (trialNote) {
+        if (typeof FREE_VERSION !== 'undefined' && FREE_VERSION) {
+            trialNote.style.display = "block";
+            trialNote.textContent = isProUser
+                ? "Pro active — unlimited alerts."
+                : `Free trial: ${trialAlertsLeft()} of ${FREE_ALERT_TRIAL} free alerts left.`;
+        } else trialNote.style.display = "none";
+    }
     // The alert NEVER starts from the sync line: that price can be far away
     // and off-chart. It starts from the current price, rounded to a nice
     // nearby level, and stays fixed there until the user drags it.
@@ -1098,6 +1177,10 @@ document.getElementById('set-local-alert').onclick = () => {
         document.getElementById('alert-price-input').value = val.toFixed(symbolPricePrecision);
         alertPrices[currentSymbol] = val;
         localStorage.setItem('alertPrices', JSON.stringify(alertPrices));
+        if (typeof FREE_VERSION !== 'undefined' && FREE_VERSION) {
+            freeAlertsUsed++;
+            localStorage.setItem('freeAlertsUsed', String(freeAlertsUsed));
+        }
         alertTriggeredSymbols.delete(currentSymbol);
         syncHorizLines();
         document.getElementById('alert-setup').style.display = "none";
@@ -1106,8 +1189,16 @@ document.getElementById('set-local-alert').onclick = () => {
             method: 'POST',
             headers: {'Content-Type':'application/json'},
             // FIX 2026-12-22: see above - server reads alert_price/sync_price.
-            body: JSON.stringify({device_id:deviceId, exchange:currentExchange, symbol:currentSymbol, price:val, alert_price:val, sync_price: activeHorizPrice ?? val, token:personalTGToken, chatId:personalTGChatID})
-        }).then(r => { if (!r.ok) console.error("set_alert rejected:", r.status); }).catch(() => console.log("Server offline - alert locale salvato"));
+            body: JSON.stringify({device_id:deviceId, exchange:currentExchange, symbol:currentSymbol, price:val, alert_price:val, sync_price: activeHorizPrice ?? val, token:personalTGToken, chatId:personalTGChatID, pro: isProBuild(), trial_use: true})
+        }).then(async r => {
+            if (r.status === 403) {
+                // The server says the trial is used up (e.g. the count was
+                // reset locally but the server remembers this Telegram user).
+                freeAlertsUsed = FREE_ALERT_TRIAL;
+                localStorage.setItem('freeAlertsUsed', String(freeAlertsUsed));
+                showUpgradeModal(true);
+            } else if (!r.ok) console.error("set_alert rejected:", r.status);
+        }).catch(() => console.log("Server offline - alert locale salvato"));
     }
 };
 
@@ -1319,6 +1410,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('open-botfather-btn').onclick = () => window.open('https://t.me/BotFather', '_blank');
     document.getElementById('close-alert-setup').onclick = () => document.getElementById('alert-setup').style.display = "none";
+    const closeUpgrade = document.getElementById('close-upgrade');
+    if (closeUpgrade) closeUpgrade.onclick = () => document.getElementById('upgrade-modal').style.display = "none";
+    const upgradeModal = document.getElementById('upgrade-modal');
+    if (upgradeModal) upgradeModal.onclick = (e) => { if (e.target === upgradeModal) upgradeModal.style.display = "none"; };
 
     document.getElementById('open-in-exchange').onclick = () => {
         window.open(exchangeTradeLink(currentSymbol), '_blank');
@@ -1339,6 +1434,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('test-telegram').onclick = async () => {
+        if (typeof FREE_VERSION !== 'undefined' && FREE_VERSION && !isProUser && freeAlertsUsed >= FREE_ALERT_TRIAL) { showUpgradeModal(true); return; }
         const statusEl = document.getElementById('tg-status');
         personalTGToken = document.getElementById('personal-tg-token').value.trim();
         personalTGChatID = document.getElementById('personal-tg-chatid').value.trim();
@@ -1440,6 +1536,7 @@ window.onload = async () => {
 
     await loadAllCharts(currentSymbol);
     await fetchPairs();
+    syncTrialStatus();
 
     tryLockLandscape();
     if (typeof Notification !== "undefined" && Notification.permission === "default") {

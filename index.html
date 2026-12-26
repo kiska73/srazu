@@ -1,3 +1,4 @@
+<!-- SRAZU (c) 2026 - All rights reserved. Unauthorized copying prohibited. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -230,7 +231,23 @@
             <button id="open-in-exchange">↗ Open in Exchange</button>
         </div>
         <p class="alert-note">Alert saved on the server — Telegram will message you even with the app closed. Drag the gold line on any chart to move the alert price.</p>
+        <div id="trial-note" style="display:none; margin-top:8px; font-size:12px; color:#FFD700;"></div>
         <button id="remove-alert" style="width:100%; margin-top:8px; padding:10px; background:#2a3150; color:white; border:none; border-radius:4px; font-weight:bold;">Remove alert for this pair</button>
+    </div>
+
+    <!-- Upgrade modal (FREE version only): shown instead of the alert panel -->
+    <div id="upgrade-modal" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; background:rgba(0,0,0,0.7); z-index:10001; align-items:center; justify-content:center;">
+        <div style="background:#161a25; padding:28px; border-radius:12px; border:1px solid #2a3150; width:min(340px, 90vw); color:white; text-align:center; box-shadow:0 8px 32px rgba(0,0,0,0.6);">
+            <div style="font-size:40px;">🔔</div>
+            <h3 id="upgrade-title" style="margin:10px 0 6px;">Telegram Alerts — Pro</h3>
+            <p id="upgrade-sub" style="margin:0 0 6px; color:#ccc;">Telegram price alerts are SRAZU's Pro feature.</p>
+            <p style="margin:0 0 4px; font-size:20px; font-weight:bold; color:#FFD700;">€6/month &nbsp;or&nbsp; €60/12 months</p>
+            <p style="margin:0 0 16px; font-size:16px; color:#fff;">Launch offer — <s style="color:#ff3b3b;">was €9/month or €90/12 months</s></p>
+            <p style="margin:0 0 20px; font-size:13px; color:#aaa;">Charts stay free, forever. Your subscription covers the server that watches prices and alerts you even with the app closed.</p>
+            <a id="upgrade-link-monthly" href="https://buy.stripe.com/REPLACE-MONTHLY-LINK" target="_blank" rel="noopener" style="display:block; padding:12px; background:#00ff85; color:#000; font-weight:bold; border-radius:8px; text-decoration:none;">€6/month</a>
+            <a id="upgrade-link-yearly" href="https://buy.stripe.com/REPLACE-YEARLY-LINK" target="_blank" rel="noopener" style="display:block; padding:12px; margin-top:8px; background:transparent; color:#00ff85; border:1px solid #00ff85; font-weight:bold; border-radius:8px; text-decoration:none;">€60/12 months — save €12</a>
+            <button id="close-upgrade" style="margin-top:12px; padding:10px 16px; background:transparent; color:#aaa; border:1px solid #2a3150; border-radius:8px; cursor:pointer;">Not now</button>
+        </div>
     </div>
 
     <!-- Fullscreen overlay -->
