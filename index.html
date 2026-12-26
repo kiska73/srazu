@@ -21,10 +21,25 @@
 </head>
 <body>
 
-    <div id="rotate-hint" role="status">
-        <span class="rotate-hint-icon">📱</span>
-        <span class="rotate-hint-text"><strong>Rotate your phone</strong> — SRAZU works best in landscape, with all 4 charts side by side. You can keep using it in portrait too.</span>
-        <button id="rotate-dismiss" type="button" aria-label="Dismiss rotate hint">✕</button>
+    <div id="rotate-overlay" role="dialog" aria-label="Rotate your phone">
+        <div class="rotate-card">
+            <div class="rotate-logo">SRAZU</div>
+            <div class="rotate-preview" aria-hidden="true">
+                <span class="rotate-mini"><svg viewBox="0 0 60 40"><polyline points="2,32 12,26 22,28 32,16 42,20 58,6" fill="none" stroke="#00ff85" stroke-width="2"/></svg><i>5m</i></span>
+                <span class="rotate-mini"><svg viewBox="0 0 60 40"><polyline points="2,30 12,22 22,26 32,14 42,18 58,8" fill="none" stroke="#00ff85" stroke-width="2"/></svg><i>30m</i></span>
+                <span class="rotate-mini"><svg viewBox="0 0 60 40"><polyline points="2,34 12,28 22,30 32,18 42,22 58,10" fill="none" stroke="#00ff85" stroke-width="2"/></svg><i>4h</i></span>
+                <span class="rotate-mini"><svg viewBox="0 0 60 40"><polyline points="2,32 12,24 22,28 32,16 42,20 58,6" fill="none" stroke="#00ff85" stroke-width="2"/></svg><i>1d</i></span>
+            </div>
+            <div class="rotate-phone" aria-hidden="true">&#128241;</div>
+            <h2>Rotate your phone</h2>
+            <p class="rotate-sub">SRAZU shows <strong>4 charts of the same pair at once</strong> &mdash; 5m, 30m, 4h and 1d &mdash; on Bybit, Binance, Hyperliquid and OKX. It is made for landscape.</p>
+            <button id="rotate-fullscreen" type="button">Open rotated</button>
+            <button id="rotate-install" type="button">Install the app</button>
+            <div id="rotate-install-steps" hidden>
+                <p id="rotate-install-steps-text"></p>
+            </div>
+            <button id="rotate-dismiss" type="button">Continue in portrait anyway</button>
+        </div>
     </div>
 
     <button id="pairs-fab" type="button" aria-controls="pairs" aria-expanded="false">☰ Coppie</button>

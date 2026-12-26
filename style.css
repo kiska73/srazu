@@ -25,31 +25,122 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     outline-offset: 2px;
 }
 
-/* ---------- Rotate hint (portrait phones only) ---------- */
-#rotate-hint {
+
+/* ---------- Rotate overlay (portrait phones only) ---------- */
+/* A browser tab cannot force the phone to rotate, so in portrait the app
+   would open as a cramped stacked layout and people bounced straight away.
+   Instead, portrait phones get this full-screen first impression: what SRAZU
+   is, and the two ways to use it rotated (fullscreen, or install the app). */
+#rotate-overlay {
     display: none;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    background: #1c2338;
-    border-bottom: 1px solid #2a3150;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: #0f1117;
     color: #e8ebf2;
-    font-size: 14px;
-    line-height: 1.4;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
 }
-.rotate-hint-icon { font-size: 20px; flex-shrink: 0; }
-.rotate-hint-text { flex: 1; min-width: 0; }
+.rotate-card {
+    margin: auto;
+    padding: 32px 24px calc(28px + env(safe-area-inset-bottom));
+    max-width: 420px;
+    text-align: center;
+}
+.rotate-logo {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: 6px;
+    color: #00ff85;
+}
+.rotate-preview {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin: 18px auto 6px;
+    max-width: 260px;
+}
+.rotate-mini {
+    position: relative;
+    display: block;
+    background: #171b28;
+    border: 1px solid #2a3150;
+    border-radius: 8px;
+    padding: 6px 6px 2px;
+}
+.rotate-mini svg { display: block; width: 100%; height: 34px; }
+.rotate-mini i {
+    position: absolute;
+    top: 4px;
+    left: 7px;
+    font-size: 10px;
+    font-style: normal;
+    color: #8a90a3;
+}
+.rotate-phone {
+    font-size: 44px;
+    line-height: 1;
+    margin: 14px 0 4px;
+    animation: rotate-phone 2.4s ease-in-out infinite;
+}
+@keyframes rotate-phone {
+    0%, 20% { transform: rotate(0deg); }
+    50%, 75% { transform: rotate(90deg); }
+    100% { transform: rotate(0deg); }
+}
+#rotate-overlay h2 {
+    margin: 8px 0;
+    font-size: 22px;
+}
+.rotate-sub {
+    margin: 0 0 20px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: #c9cdd8;
+}
+.rotate-sub strong { color: #e8ebf2; }
+#rotate-fullscreen, #rotate-install {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    margin: 0 0 10px;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+}
+#rotate-fullscreen {
+    background: #00ff85;
+    border: none;
+    color: #0f1117;
+}
+#rotate-install {
+    background: transparent;
+    border: 1px solid #2a3150;
+    color: #e8ebf2;
+}
+#rotate-install-steps {
+    margin: 0 0 10px;
+    padding: 12px;
+    background: #171b28;
+    border: 1px solid #2a3150;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #c9cdd8;
+    text-align: left;
+}
+#rotate-install-steps p { margin: 0; }
 #rotate-dismiss {
-    flex-shrink: 0;
-    width: 44px;
-    height: 44px;
-    min-height: 44px;
     background: transparent;
     border: none;
-    color: #c9cdd8;
-    font-size: 16px;
-    border-radius: 6px;
+    color: #8a90a3;
+    font-size: 14px;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 10px;
 }
+body.rotate-dismissed #rotate-overlay { display: none !important; }
 
 /* ====================== APP LAYOUT ====================== */
 
@@ -674,9 +765,9 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     #alert-setup { left: 16px !important; right: 16px; top: 16px !important; width: auto !important; }
 }
 
-/* Show the rotate hint only on phones held in portrait (touch devices). */
+/* Show the rotate overlay only on phones held in portrait (touch devices). */
 @media (max-width: 700px) and (orientation: portrait) and (pointer: coarse) {
-    #rotate-hint { display: flex; }
+    #rotate-overlay { display: flex; }
 }
 
 @media (max-width: 768px) {
