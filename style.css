@@ -131,16 +131,6 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     text-align: left;
 }
 #rotate-install-steps p { margin: 0; }
-#rotate-dismiss {
-    background: transparent;
-    border: none;
-    color: #8a90a3;
-    font-size: 14px;
-    text-decoration: underline;
-    cursor: pointer;
-    padding: 10px;
-}
-body.rotate-dismissed #rotate-overlay { display: none !important; }
 
 /* ====================== APP LAYOUT ====================== */
 
