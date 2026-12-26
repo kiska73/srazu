@@ -151,7 +151,7 @@
             </label>
             <hr style="border-color:#333; margin:20px 0;">
             <h4>Telegram Alerts <span class="pro-badge">PRO</span></h4>
-            <p style="font-size:14px; color:#ccc;">Alerts are the paid Pro feature: <strong>9€/month or 90€/12 months</strong>. Charts are free, with no ads. Alerts are delivered by our server (<code>srazu-bot.onrender.com</code>) using your own bot — your token and chat ID stay on this device and are only used to deliver your alerts.</p>
+            <p style="font-size:14px; color:#ccc;">Alerts are the paid Pro feature: <strong>6€/month or 60€/12 months (launch offer, was 9€/90€)</strong>. Charts are free, with no ads. Alerts are delivered by our server (<code>srazu-bot.onrender.com</code>) using your own bot — your token and chat ID stay on this device and are only used to deliver your alerts.</p>
             <div style="margin-left:20px; margin-top:10px;">
                 <button id="open-botfather-btn">Open @BotFather to create your bot (30 seconds)</button>
                 <label>Bot Token:<br><input type="password" id="personal-tg-token" placeholder="123456:ABC-..."></label>
@@ -221,6 +221,9 @@
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
             <h4 style="margin:0;">Alert for <span id="alert-symbol"></span></h4>
             <span id="close-alert-setup" style="cursor:pointer; font-size:28px; color:#aaa;">×</span>
+        </div>
+        <div id="alert-bot-warning" style="display:none; margin:12px 0; padding:10px; background:#3a1d1d; border:1px solid #ff6b6b; border-radius:6px; font-size:13px; color:#ffb3b3;">⚠️ <strong>Bot da fare</strong> — configura il bot Telegram in Impostazioni, altrimenti questo alert non arriverà mai.
+            <button id="alert-bot-settings" type="button" style="display:block; margin-top:8px; padding:8px 12px; background:#ff6b6b; color:#fff; border:none; border-radius:6px; font-weight:bold; cursor:pointer;">Apri Impostazioni</button>
         </div>
         <label style="display:block; margin:10px 0;">Alert price:<br>
             <input type="number" step="any" id="alert-price-input" placeholder="Empty = current price" style="width:100%; padding:8px; background:#1f2433; border:none; color:white; border-radius:4px;">

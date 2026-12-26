@@ -48,6 +48,27 @@ let allPairsData = [];
 let personalTGToken = localStorage.getItem('personalTGToken') || '';
 let personalTGChatID = localStorage.getItem('personalTGChatID') || '';
 
+// The bot is configured only when BOTH the Bot Token and the Chat ID are
+// set. Without them the server cannot send any Telegram alert, so the app
+// must say so clearly instead of letting the user set an alert that will
+// never arrive.
+function botConfigured() {
+    const t = (document.getElementById('personal-tg-token')?.value || personalTGToken || '').trim();
+    const c = (document.getElementById('personal-tg-chatid')?.value || personalTGChatID || '').trim();
+    return !!(t && c);
+}
+function updateBotStatus() {
+    const el = document.getElementById('tg-status');
+    if (!el) return;
+    if (botConfigured()) {
+        el.textContent = "✅ Bot OK — gli alert arriveranno su Telegram.";
+        el.style.color = "#00ff85";
+    } else {
+        el.textContent = "⚠️ Bot da fare — inserisci Bot Token e Chat ID, altrimenti gli alert non arrivano.";
+        el.style.color = "#ffb84d";
+    }
+}
+
 const SERVER_URL = "https://srazu-bot.onrender.com";
 
 // Pro build = the paid app (unlimited alerts). The free build defines
@@ -1150,6 +1171,10 @@ function openAlertSetup() {
     const panel = document.getElementById('alert-setup');
     const input = document.getElementById('alert-price-input');
     panel.style.display = "block";
+    // New users must see, before setting anything, that no alert can
+    // arrive without a Telegram bot configured in Settings.
+    const botWarn = document.getElementById('alert-bot-warning');
+    if (botWarn) botWarn.style.display = botConfigured() ? "none" : "block";
     const trialNote = document.getElementById('trial-note');
     if (trialNote) {
         if (typeof FREE_VERSION !== 'undefined' && FREE_VERSION) {
@@ -1168,6 +1193,16 @@ function openAlertSetup() {
 }
 
 document.getElementById('set-local-alert').onclick = () => {
+    if (!botConfigured()) {
+        // Never save an alert that cannot arrive: show the warning and
+        // send the user to Settings, where the status says "Bot da fare".
+        const w = document.getElementById('alert-bot-warning');
+        if (w) w.style.display = "block";
+        document.getElementById('alert-setup').style.display = "none";
+        document.getElementById('settings-modal').style.display = "block";
+        updateBotStatus();
+        return;
+    }
     // Empty input = current price, so the gold alert line always starts
     // visible in the middle of the chart instead of doing nothing (or
     // landing at price 0, off-chart and invisible).
@@ -1394,6 +1429,7 @@ document.addEventListener('DOMContentLoaded', () => {
         localStorage.setItem('customIntervals', JSON.stringify(customIntervals));
         localStorage.setItem('personalTGToken', personalTGToken);
         localStorage.setItem('personalTGChatID', personalTGChatID);
+        updateBotStatus();
 
         settingsModal.style.display = "none";
         await loadAllCharts(currentSymbol);
@@ -1440,6 +1476,7 @@ document.addEventListener('DOMContentLoaded', () => {
         personalTGChatID = document.getElementById('personal-tg-chatid').value.trim();
         localStorage.setItem('personalTGToken', personalTGToken);
         localStorage.setItem('personalTGChatID', personalTGChatID);
+        updateBotStatus();
         if (statusEl) statusEl.textContent = "Status: sending test message...";
         const result = await sendTelegramTestMessage();
         if (statusEl) {
@@ -1533,6 +1570,15 @@ window.onload = async () => {
     const tgChatEl = document.getElementById('personal-tg-chatid');
     if (tgTokenEl) tgTokenEl.value = personalTGToken;
     if (tgChatEl) tgChatEl.value = personalTGChatID;
+    if (tgTokenEl) tgTokenEl.addEventListener('input', updateBotStatus);
+    if (tgChatEl) tgChatEl.addEventListener('input', updateBotStatus);
+    updateBotStatus();
+    const botSettingsBtn = document.getElementById('alert-bot-settings');
+    if (botSettingsBtn) botSettingsBtn.onclick = () => {
+        document.getElementById('alert-setup').style.display = "none";
+        document.getElementById('settings-modal').style.display = "block";
+        updateBotStatus();
+    };
 
     await loadAllCharts(currentSymbol);
     await fetchPairs();
