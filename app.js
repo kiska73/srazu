@@ -61,10 +61,10 @@ function updateBotStatus() {
     const el = document.getElementById('tg-status');
     if (!el) return;
     if (botConfigured()) {
-        el.textContent = "✅ Bot OK — gli alert arriveranno su Telegram.";
+        el.textContent = "✅ Bot OK — alerts will arrive on Telegram.";
         el.style.color = "#00ff85";
     } else {
-        el.textContent = "⚠️ Bot da fare — inserisci Bot Token e Chat ID, altrimenti gli alert non arrivano.";
+        el.textContent = "⚠️ Bot not set up — enter your Bot Token and Chat ID, otherwise alerts can't arrive.";
         el.style.color = "#ffb84d";
     }
 }
@@ -1195,7 +1195,7 @@ function openAlertSetup() {
 document.getElementById('set-local-alert').onclick = () => {
     if (!botConfigured()) {
         // Never save an alert that cannot arrive: show the warning and
-        // send the user to Settings, where the status says "Bot da fare".
+        // send the user to Settings, where the status says "Bot not set up".
         const w = document.getElementById('alert-bot-warning');
         if (w) w.style.display = "block";
         document.getElementById('alert-setup').style.display = "none";
