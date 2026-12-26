@@ -42,6 +42,7 @@ let currentSort = "volume";
 // Order of the pairs currently shown in the list (favourites first,
 // then the selected sort). The ‹ › arrows walk through this order.
 let pairNavOrder = [];
+let pairSearchQuery = ""; // live filter text for the pairs list (uppercased)
 let allPairsData = [];
 
 let personalTGToken = localStorage.getItem('personalTGToken') || '';
@@ -334,7 +335,7 @@ function updateAlertLineOnSeries(series, key) {
 // Handlers are attached ONCE per container (chart containers survive chart
 // recreations — innerHTML only clears their children), and the current
 // series/chart are always looked up fresh, never closed over.
-let lineDrag = null; // { kind: 'horiz' | 'alert', chart, containerEl, pointerId, grabOffsetY }
+let lineDrag = null; // { kind: 'horiz' | 'alert' | 'ruler', chart, containerEl, pointerId, grabOffsetY }
 // After a line drag ends, the chart still fires a "click" at the release
 // point. Without this guard that click creates a SECOND line (the yellow
 // sync line) right where the gold alert line was dropped, so the user sees
@@ -363,6 +364,10 @@ function lineAtY(series, y, tolerance = 8) {
         const cy = series.priceToCoordinate(ap);
         if (cy != null) candidates.push({ kind: 'alert', dist: Math.abs(y - cy) });
     }
+    if (rulerPrice != null) {
+        const cy = series.priceToCoordinate(rulerPrice);
+        if (cy != null) candidates.push({ kind: 'ruler', dist: Math.abs(y - cy) });
+    }
     candidates.sort((x, y2) => x.dist - y2.dist);
     return candidates.length && candidates[0].dist <= tolerance ? candidates[0].kind : null;
 }
@@ -372,6 +377,9 @@ function moveDraggedLine(kind, price) {
     if (kind === 'horiz') {
         activeHorizPrice = price;
         Object.values(priceLines).forEach(l => { try { l.applyOptions({ price }); } catch (e) {} });
+    } else if (kind === 'ruler') {
+        rulerPrice = price;
+        Object.values(rulerLines).forEach(l => { try { l.applyOptions({ price }); } catch (e) {} });
     } else {
         alertPrices[currentSymbol] = price;
         Object.values(alertLines).forEach(l => { try { l.applyOptions({ price }); } catch (e) {} });
@@ -397,6 +405,8 @@ function endLineDrag(save) {
     if (!save) return;
     if (kind === 'horiz') {
         saveHorizIfFavorite();
+    } else if (kind === 'ruler') {
+        // Nothing to save: the ruler is a measuring tool, not an alert.
     } else {
         localStorage.setItem('alertPrices', JSON.stringify(alertPrices));
         alertTriggeredSymbols.delete(currentSymbol);
@@ -427,7 +437,7 @@ function attachLineDragHandlers(containerEl) {
         const chart = currentChartForContainer(containerEl);
         // Remember how far the fingertip is from the line, so the line
         // stays where it was grabbed instead of jumping under the finger.
-        const grabbedPrice = kind === 'horiz' ? activeHorizPrice : alertPrices[currentSymbol];
+        const grabbedPrice = kind === 'horiz' ? activeHorizPrice : kind === 'ruler' ? rulerPrice : alertPrices[currentSymbol];
         const lineY = series.priceToCoordinate(grabbedPrice);
         const grabOffsetY = lineY != null ? lineY - pointerY : 0;
         lineDrag = { kind, chart, containerEl, pointerId: e.pointerId, grabOffsetY };
@@ -520,6 +530,7 @@ function updateRulerPercentage() {
 
 // ==================== INDICATORS ====================
 function createEMA(emaArr, chart, klines, period, color) {
+    if (!klines || !klines.length) return;
     const series = chart.addLineSeries({ 
         color, lineWidth: 1.2, priceLineVisible: false, lastValueVisible: false 
     });
@@ -564,12 +575,26 @@ async function createChart(containerId) {
 
     const interval = customIntervals[containerId];
     const label = customLabels[interval] || interval;
-    const klines = await fetchKlines(currentSymbol, interval, 500);
+    const symbolAtStart = currentSymbol;
+    // A single failed request (network hiccup, exchange rate-limit) used to
+    // leave this chart on "No data" forever. Retry once after 1.2s, and if
+    // it still fails, try again on its own after 6s instead of giving up.
+    let klines = [];
+    for (let attempt = 0; attempt < 2 && !klines.length; attempt++) {
+        if (attempt > 0) await new Promise(r => setTimeout(r, 1200));
+        klines = await fetchKlines(currentSymbol, interval, 500);
+    }
+    // The pair changed while this chart was loading: this result is stale,
+    // leave the newer load alone instead of overwriting it.
+    if (currentSymbol !== symbolAtStart) return;
 
     const titleEl = document.getElementById(`title-${containerId.split("-")[1]}`);
     if (titleEl) titleEl.querySelector('.title-text').textContent = klines.length ? `${currentSymbol} - ${label}` : "No data";
 
-    if (!klines.length) return;
+    if (!klines.length) {
+        setTimeout(() => { if (currentSymbol === symbolAtStart) createChart(containerId); }, 6000);
+        return;
+    }
 
     symbolPricePrecision = getPricePrecision(klines.at(-1).close.toString());
 
@@ -603,8 +628,10 @@ async function createChart(containerId) {
     lastCandleTime[containerId] = klines.at(-1).time;
     emaSeries[containerId] = [];
 
-    if (emaEnabled) emaPeriods.forEach((p, i) => createEMA(emaSeries[containerId], chart, klines, p, EMA_COLORS[i]));
-    if (bbEnabled && klines.length >= bbPeriod) bbSeries[containerId] = createBollinger(chart, klines, bbPeriod, bbDev);
+    try {
+        if (emaEnabled) emaPeriods.forEach((p, i) => createEMA(emaSeries[containerId], chart, klines, p, EMA_COLORS[i]));
+        if (bbEnabled && klines.length >= bbPeriod) bbSeries[containerId] = createBollinger(chart, klines, bbPeriod, bbDev);
+    } catch (e) { console.error("Indicators failed for", containerId, e); }
 
     chart.timeScale().setVisibleLogicalRange({
         from: Math.max(0, klines.length - 40),
@@ -952,6 +979,9 @@ function populateList(sortType) {
     if (loadingEl) loadingEl.remove();
 
     let sorted = [...allPairsData];
+    // Live pair search: "P" shows every pair with a P, "PU" only those with
+    // PU, and so on — the list filters as you type, favourites first.
+    if (pairSearchQuery) sorted = sorted.filter(p => p.s.toUpperCase().includes(pairSearchQuery));
     if (sortType === "volume") sorted.sort((a, b) => b.v - a.v);
     else if (sortType === "gainers") sorted.sort((a, b) => b.pc - a.pc);
     else if (sortType === "losers") sorted.sort((a, b) => a.pc - b.pc);
@@ -959,6 +989,11 @@ function populateList(sortType) {
     const favs = sorted.filter(p => favorites.includes(p.s));
     const others = sorted.filter(p => !favorites.includes(p.s));
     const final = [...favs, ...others.slice(0, 100)];
+    if (final.length === 0 && pairSearchQuery) {
+        list.innerHTML = "<div class='loading'>Nessuna coppia per \u201c" + pairSearchQuery + "\u201d</div>";
+        pairNavOrder = [];
+        return;
+    }
     pairNavOrder = final.map(p => p.s);
 
     const existing = new Map();
@@ -1179,6 +1214,40 @@ document.addEventListener('DOMContentLoaded', () => {
         currentSort = e.target.value;
         populateList(currentSort);
     });
+
+    // Live pair search: the 🔍 button opens the field, typing filters the
+    // list as you go (P -> all pairs with P, PU -> only PU...), Enter opens
+    // the first match, Esc closes and restores the full list.
+    const searchBtn = document.getElementById('pairs-search-btn');
+    const searchRow = document.getElementById('pairs-search-row');
+    const searchInput = document.getElementById('pairs-search-input');
+    const closePairSearch = () => {
+        pairSearchQuery = "";
+        if (searchInput) searchInput.value = "";
+        if (searchRow) searchRow.style.display = "none";
+        populateList(currentSort);
+    };
+    if (searchBtn && searchRow && searchInput) {
+        searchBtn.onclick = () => {
+            const open = searchRow.style.display !== "block";
+            searchRow.style.display = open ? "block" : "none";
+            if (open) searchInput.focus();
+            else closePairSearch();
+        };
+        searchInput.addEventListener('input', () => {
+            pairSearchQuery = searchInput.value.trim().toUpperCase();
+            populateList(currentSort);
+        });
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && pairNavOrder.length) {
+                const first = pairNavOrder[0];
+                closePairSearch();
+                loadAllCharts(first);
+            } else if (e.key === 'Escape') {
+                closePairSearch();
+            }
+        });
+    }
 
     const settingsModal = document.getElementById('settings-modal');
     const infoModal = document.getElementById('info-modal');

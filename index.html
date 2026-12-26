@@ -88,6 +88,7 @@
                     <span id="info-btn" style="font-size:19px; margin-left:8px; cursor:pointer;">ℹ️</span>
                 </div>
                 <div class="header-right">
+                    <button id="pairs-search-btn" title="Cerca coppia" aria-label="Cerca coppia">🔍</button>
                     <select id="sort-select">
                         <option value="volume">By Volume</option>
                         <option value="gainers">Top Gainers 24h</option>
@@ -96,6 +97,9 @@
                     <button id="pairs-toggle" aria-expanded="true" aria-controls="pairs-list">Pairs ▾</button>
                     <button id="settings-btn">⚙️ Settings</button>
                 </div>
+            </div>
+            <div id="pairs-search-row" style="display:none; padding:6px 8px 2px;">
+                <input id="pairs-search-input" type="text" placeholder="Cerca coppia... (es. PUMP)" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%; padding:8px 10px; background:#1f2433; border:1px solid #2a3150; color:white; border-radius:6px; font-size:14px;">
             </div>
             <div id="pairs-list"><div class="loading">Loading pairs...</div></div>
         </div>

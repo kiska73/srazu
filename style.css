@@ -250,6 +250,10 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     gap: 6px;
 }
 
+#pairs-search-btn { background:#1f2433; color:white; border:1px solid #2a3150; border-radius:6px; padding:6px 10px; font-size:15px; cursor:pointer; }
+#pairs-search-btn:hover { border-color:#00ff85; }
+#pairs-search-input:focus { outline:none; border-color:#00ff85; }
+
 #pairs-toggle {
     display: none;
     background: #2a3150;
