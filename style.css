@@ -186,7 +186,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     transition: background-color 0.6s ease;
 }
 
-.title-bell, .title-ruler, .title-trade, .title-fullscreen {
+.title-bell, .title-ruler, .title-trade, .title-fullscreen, .title-fav {
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
@@ -209,6 +209,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
     color: #000 !important;
 }
 .title-trade { color: #00ff85; }
+.title-fav.active { color: #FFD700; }
 
 .title-pct {
     flex-shrink: 0;
@@ -672,7 +673,7 @@ button:focus-visible, select:focus-visible, input:focus-visible {
         gap: 4px;
         font-size: 12px;
     }
-    .title-bell, .title-ruler, .title-trade, .title-fullscreen {
+    .title-bell, .title-ruler, .title-trade, .title-fullscreen, .title-fav {
         width: 28px;
         height: 28px;
         min-width: 28px;
