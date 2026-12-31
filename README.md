@@ -1,7 +1,7 @@
 # SRAZU — Crypto Price Action
 
 Four live charts of the same perpetual pair at once, on **Bybit, Binance and
-Hyperliquid**. Each chart has its own timeframe (default 5m / 30m / 4h / 1d),
+Hyperliquid**. Each chart has its own timeframe (default 5m / 1h / 4h / 1d),
 EMA 1–4 (5, 10, 60, 223), Bollinger Bands, favourites with saved horizontal
 lines, a synchronised draggable line, a draggable gold alert line, a price
 ruler, fullscreen charts and a pairs list sorted by volume / gainers / losers.
@@ -18,7 +18,7 @@ SDK. Your Telegram bot token and chat ID are stored only on your own device
 ## Why try it — the three practical advantages
 
 1. **4 timeframes together.** The same pair on 4 charts at once (default
-   5m / 30m / 4h / 1d, each changeable), on Bybit, Binance, Hyperliquid and OKX.
+   5m / 1h / 4h / 1d, each changeable), on Bybit, Binance, Hyperliquid and OKX.
    One glance, no switching back and forth.
 2. **Synced line + price ruler.** Click any chart to drop a horizontal line
    that appears on all 4 charts, drag it to move it, and use the 📏 ruler
