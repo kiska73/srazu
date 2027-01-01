@@ -231,6 +231,7 @@
             <p><strong>- No login, no data collection, no tracking — your privacy is safe.</strong></p>
             <p><strong>- Independent and unbiased: we are not affiliated with any exchange.</strong></p>
             <p><strong>- Telegram alerts with your own personal bot.</strong></p>
+            <p><a id="support-link" href="#" target="_blank" rel="noopener" style="display:inline-block; padding:10px 16px; background:#2a3150; color:#fff; border:1px solid #00ff85; border-radius:8px; font-weight:bold; text-decoration:none;">💬 Support on Telegram — questions &amp; bug reports</a></p>
             <h4>WHY TRY IT</h4>
             <ul>
                 <li><strong>4 timeframes together:</strong> the same pair on 4 charts at once (5m / 1h / 4h / 1d), on Bybit, Binance, Hyperliquid and OKX.</li>
@@ -272,6 +273,9 @@
         </div>
         <label style="display:block; margin:10px 0;">Alert price:<br>
             <input type="number" step="any" id="alert-price-input" placeholder="Empty = current price" style="width:100%; padding:8px; background:#1f2433; border:none; color:white; border-radius:4px;">
+        </label>
+        <label style="display:block; margin:10px 0;">Note — why this alert:<br>
+            <input type="text" id="alert-note-input" maxlength="200" placeholder="e.g. third touch on 4h, watch the break" style="width:100%; padding:8px; background:#1f2433; border:none; color:white; border-radius:4px;">
         </label>
         <div style="font-size:12px; color:#aaa;">If you leave it empty, the alert starts at the current price, rounded to a nice nearby level — a fixed level, it never follows the live price.</div>
         <button id="place-alert-on-chart" type="button" style="width:100%; margin-top:10px; padding:10px; background:#2a3150; color:white; border:1px solid #00ff85; border-radius:4px; font-weight:bold; cursor:pointer;">📍 Place on chart — tap the chart to set the level</button>
