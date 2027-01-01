@@ -108,7 +108,7 @@ charts stay fully usable in portrait (stacked, one below the other).
 When you set an alert, the app registers it on the alert server:
 
 ```http
-POST https://srazu-bot.onrender.com/set_alert
+POST https://srazu-alert.onrender.com/set_alert
 { "device_id": "…", "exchange": "hyperliquid", "symbol": "BTCUSDT",
   "price": 45000, "token": "…", "chatId": "…" }
 ```
@@ -163,7 +163,7 @@ The recommended path is to ship the PWA as a Trusted Web Activity:
 Base: `index-c04a1adc.html` / `app-f55fe072.js` / `style-75a5b760.css` /
 `site.webmanifest` + SRAZU icons (the older 20:59 files were superseded and
 were not used). Everything below was kept from that version — ruler,
-Telegram settings, the `https://srazu-bot.onrender.com/set_alert` server
+Telegram settings, the `https://srazu-alert.onrender.com/set_alert` server
 flow, `deviceId`, indicator reset — and the following was added or fixed:
 
 - **Hyperliquid** as a third exchange (`api.hyperliquid.xyz/info`,
@@ -225,7 +225,7 @@ flow, `deviceId`, indicator reset — and the following was added or fixed:
 ## Known limits / what still needs Gianluca
 
 - **Alert server code is not included** — only the client side. Alerts are
-  registered at `https://srazu-bot.onrender.com/set_alert`; if that server
+  registered at `https://srazu-alert.onrender.com/set_alert`; if that server
   is down or its code changes, in-app alerts still fire the desktop
   notification while the app is open, but no Telegram message arrives.
 - **Google Play submission** needs his developer account, the 12-tester /
